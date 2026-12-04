@@ -1,0 +1,6 @@
+plugins { id 'com.android.application' version '8.7.3' }
+android {
+ namespace 'com.my120.nativeapp'
+ compileSdk 35
+ defaultConfig { applicationId 'com.my120.nativeapp'; minSdk 26; targetSdk 34; versionCode 50; versionName '0.5.0-alpha' }
+}
