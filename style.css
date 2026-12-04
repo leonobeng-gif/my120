@@ -36,3 +36,80 @@
  body.printing-report #report-document th,body.printing-report #report-document td{padding:4px}
  body.printing-report .report-metrics{break-inside:avoid}
 }
+
+
+/* Foldable adaptive screen layout. CSS viewport breakpoints also support split screen. */
+@media screen{
+ body{min-width:0;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}
+ main,#app,.layout,.card,.historyrow,.report-controls,.report-document{min-width:0}
+ input,select{min-width:0;max-width:100%;font-size:16px;min-height:46px}
+ button{min-height:44px;touch-action:manipulation}
+ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #4276d9;outline-offset:2px}
+ .alpha-nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px;bottom:0;padding-bottom:max(8px,env(safe-area-inset-bottom));}
+ .alpha-nav button{min-height:52px;white-space:nowrap;line-height:1.2}
+ .historyrow>div:first-child{flex:1;min-width:0}
+ .historyrow>div:last-child{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
+ .historyrow button{min-height:44px;margin:0}
+ .report-periods button{flex:1 1 145px}
+ .report-table-wrap{overscroll-behavior-inline:contain}
+ .report-document svg,.daily-chart-scroll svg{max-width:100%;height:auto}
+ dialog{max-height:88dvh;overflow-y:auto;overscroll-behavior:contain}
+ .timeline-day{min-height:62px}
+ #pane-Meds section.card{margin-top:12px}
+ #pane-Meds form,#pane-Routine form{max-width:100%}
+ @media(max-width:599px){
+  header{padding:10px 14px;gap:8px}
+  header strong{font-size:26px}
+  header button{font-size:12px;padding:8px 12px}
+  main{padding:10px 10px 0}
+  .notice{font-size:11px;line-height:1.4;margin:4px 0 12px;padding:9px}
+  .heading{align-items:center;gap:8px;margin-bottom:10px}
+  .heading h1{font-size:23px;margin:2px 0}
+  .heading .eyebrow{font-size:10px;margin:0}
+  #add{padding:10px 12px;white-space:nowrap}
+  .layout{grid-template-columns:minmax(0,1fr);gap:10px}
+  .card,.alpha-wide{padding:14px;border-radius:16px}
+  .reading{font-size:clamp(32px,10vw,54px);letter-spacing:-1.7px}
+  .stats{gap:10px;margin-top:12px}
+  .stats h2{font-size:17px}
+  h2{font-size:18px}
+  .alpha-nav{position:sticky;margin:12px -2px 0;border-radius:16px 16px 0 0;box-shadow:0 -5px 18px #26354d14;padding:5px 3px max(5px,env(safe-area-inset-bottom))}
+  .alpha-nav button{font-size:10px;padding:6px 1px;min-width:0;min-height:52px}
+  .alpha-nav button strong{font-size:21px}
+  footer{padding:10px 8px max(12px,env(safe-area-inset-bottom))}
+  .historyrow{align-items:flex-start;gap:6px}
+  .historyrow>div:last-child{max-width:45%}
+  .historyrow button{padding:8px 10px;font-size:12px}
+  .timeline-grid{gap:4px}
+  .timeline-day{min-height:66px;padding:8px 2px}
+  .timeline-day span,.timeline-day small{font-size:9px;overflow-wrap:anywhere}
+  .timeline-day strong{font-size:12px}
+  #entry,#full-history,#full-intake-history{width:calc(100vw - 16px);max-width:none;padding:14px;border-radius:16px}
+  .history-dialog-header{top:-14px;gap:8px}
+  .history-dialog-header h2{font-size:17px}
+  .report-document{padding:10px}
+  .report-document h1{font-size:20px;line-height:1.25}
+  .report-metrics{gap:6px}
+  .report-metrics>div{padding:8px}
+  .report-metrics h2{font-size:16px}
+  .report-controls form label{flex:1 1 115px;min-width:0}
+  .report-periods button{flex:1 1 125px;padding:10px}
+  .report-document table{min-width:540px}
+ }
+ @media(min-width:600px) and (max-width:899px){
+  main{padding:16px}
+  .layout{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .layout>section:first-child{grid-column:1/-1}
+  .card{padding:18px}
+  .alpha-nav{padding:8px}
+  .alpha-nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:12px}
+  .reading{font-size:56px}
+  .timeline-grid{gap:10px}
+  .timeline-day{min-height:78px}
+  .timeline-day strong{font-size:16px}
+  .timeline-day span,.timeline-day small{font-size:11px}
+  .report-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .report-metrics h2{font-size:17px}
+ }
+ @media(max-width:360px){.alpha-nav button{font-size:9px}.card{padding:12px}.heading h1{font-size:20px}.historyrow>div:last-child{max-width:48%}}
+}
