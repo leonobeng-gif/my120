@@ -3,8 +3,8 @@ const URL_BASE="https://gbajmoxtvrhwlwhbzlty.supabase.co",KEY="sb_publishable_hy
 const $=id=>document.getElementById(id);let session=null,demo=false,rows=[],target=null,editing=null,busy=false;
 const message=t=>$("message").textContent=t;
 async function request(path,method="GET",body){const headers={apikey:KEY,"Content-Type":"application/json"};if(session)headers.Authorization="Bearer "+session.access_token;if(path.startsWith("/rest/"))headers.Prefer="return=representation";const res=await fetch(URL_BASE+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:"no-store"});const data=await res.json().catch(()=>null);if(!res.ok)throw Error(data?.msg||data?.message||"Request failed ("+res.status+")");return data;}
-function category(r){const s=r.systolic,d=r.diastolic;return s>180||d>120?"Severely high":s>=140||d>=90?"Stage 2":s>=130||d>=80?"Stage 1":s<90||d<60?"Low":s>=120?"Elevated":"Normal";}
-const colors={"Low":"#589cdc","Normal":"#27855f","Elevated":"#c39a2c","Stage 1":"#d78033","Stage 2":"#c94d4d","Severely high":"#9c294b"};
+function category(r){const s=r.systolic,d=r.diastolic;return s>180||d>120?"Severely high":s>=140||d>=90?"Hypertensive Stage 2":s>=130||d>=80?"Hypertensive Stage 1":s<90||d<60?"Low":s>=120?"Elevated":"Normal";}
+const colors={"Low":"#589cdc","Normal":"#27855f","Elevated":"#c39a2c","Hypertensive Stage 1":"#d78033","Hypertensive Stage 2":"#c94d4d","Severely high":"#9c294b"};
 const avg=(a,k)=>a.length?Math.round(a.reduce((s,r)=>s+r[k],0)/a.length):"—";
 const bp=a=>avg(a,"systolic")+"/"+avg(a,"diastolic");
 function localDate(d){const x=new Date(d);return new Date(x.getTime()-x.getTimezoneOffset()*60000).toISOString().slice(0,16)}
