@@ -2,3 +2,37 @@
 .alpha-wide{grid-column:1/-1}.alpha-nav{position:sticky;bottom:0;display:flex;justify-content:space-around;background:#fff;border:1px solid #dce8fc;border-radius:20px;padding:8px;margin-top:16px;z-index:2;box-shadow:0 -4px 20px #26354d0b}.alpha-nav button{flex:1;min-width:0;background:white;color:#718198;padding:8px 2px;display:grid;gap:3px;justify-items:center;font-size:12px}.alpha-nav button strong{font-size:23px}.alpha-nav button[aria-current=page]{color:#4276d9;background:#f0f5ff}.timeline-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}.timeline-day{background:color-mix(in srgb,var(--day-color) 10%,white);color:#26354d;border-bottom:4px solid var(--day-color);padding:10px 2px;display:grid;gap:5px;justify-items:center;min-width:0}.timeline-day small,.timeline-day span{font-size:10px}.timeline-day strong{font-size:14px}.milestones{display:flex;flex-wrap:wrap;gap:8px}.milestones span{background:#f0f5ff;padding:12px;border-radius:12px}.daily-chart-scroll{width:100%}.legend span{color:#8b79cc}@media(max-width:420px){.alpha-wide{padding:12px}.timeline-grid{gap:4px}.timeline-day strong{font-size:12px}.timeline-day span{font-size:9px}}
 
 .history-more{width:100%;margin-top:12px}#full-history,#full-intake-history{width:min(94vw,720px);max-height:88dvh;overflow:auto;padding:20px}.history-dialog-header{display:flex;align-items:center;gap:12px;position:sticky;top:-20px;background:white;padding:12px 0;z-index:1}.history-dialog-header h2{margin:0}.history-count{color:#718198;font-size:13px}.full-history-list .historyrow{overflow-wrap:anywhere}.full-history-list .historyrow>div:first-child{min-width:0;flex:1}@media(max-width:420px){#full-history,#full-intake-history{width:96vw;padding:12px}.history-dialog-header{top:-12px}.historyrow button{font-size:12px}}
+
+
+/* MyReports */
+.alpha-nav{grid-template-columns:repeat(6,minmax(0,1fr))}
+.alpha-nav button{min-width:0;padding-inline:3px}
+.report-controls{margin:12px 0}
+.report-periods{display:flex;flex-wrap:wrap;gap:8px}
+.report-controls form{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.report-controls form label{flex:1 1 130px}
+.report-document{background:#fff;color:#26354d;padding:16px;border:1px solid #dce8fc;border-radius:12px}
+.report-document h1{font-size:1.5rem;color:#26354d}
+.report-document h2{margin-top:18px}
+.report-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.report-metrics>div{padding:12px;background:#f5f8ff;border-radius:8px}
+.report-metrics h2{margin:4px 0;font-size:1.2rem}
+.report-table-wrap{overflow-x:auto;max-width:100%}
+.report-document table{width:100%;border-collapse:collapse;font-size:.85rem}
+.report-document th,.report-document td{text-align:left;vertical-align:top;padding:8px;border-bottom:1px solid #dce8fc;overflow-wrap:anywhere}
+.report-document th{background:#f5f8ff}
+@media print{
+ @page{size:A4;margin:14mm}
+ body.printing-report{background:#fff!important;color:#26354d!important;display:block!important;margin:0!important}
+ body.printing-report>header,body.printing-report>footer,body.printing-report>dialog,body.printing-report main>.notice,body.printing-report #auth,body.printing-report #message,body.printing-report #app>.heading,body.printing-report .alpha-nav,body.printing-report .layout>section:not(#pane-Reports),body.printing-report #pane-Reports>:not(#report-document){display:none!important}
+ body.printing-report main,body.printing-report #app,body.printing-report .layout,body.printing-report #pane-Reports{display:block!important;width:auto!important;max-width:none!important;margin:0!important;padding:0!important;border:0!important;box-shadow:none!important;overflow:visible!important;background:#fff!important}
+ body.printing-report #report-document{border:0;padding:0;font-size:10pt}
+ body.printing-report #report-document svg{max-height:75mm;break-inside:avoid}
+ body.printing-report .report-table-wrap{overflow:visible!important}
+ body.printing-report #report-document table{table-layout:fixed;font-size:8pt}
+ body.printing-report #report-document thead{display:table-header-group}
+ body.printing-report #report-document tr{break-inside:avoid}
+ body.printing-report #report-document h2{break-after:avoid}
+ body.printing-report #report-document th,body.printing-report #report-document td{padding:4px}
+ body.printing-report .report-metrics{break-inside:avoid}
+}
