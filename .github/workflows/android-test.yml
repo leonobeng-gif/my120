@@ -1,0 +1,99 @@
+name: My120 Android test APK
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/android-test.yml'
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Prepare Android project
+        run: |
+          mkdir -p android-test/app/src/main/java/com/my120/health android-test/app/src/main/res/values
+          cd android-test
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
+          rootProject.name = 'My120'
+          include ':app'
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.7.3' }
+          android {
+            namespace 'com.my120.health'
+            compileSdk 35
+            defaultConfig { applicationId 'com.my120.health'; minSdk 26; targetSdk 35; versionCode 41; versionName '0.4.1-alpha' }
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+            <uses-permission android:name="android.permission.INTERNET"/>
+            <application android:label="My120" android:theme="@style/AppTheme" android:usesCleartextTraffic="false" android:allowBackup="false">
+              <activity android:name=".MainActivity" android:exported="true" android:resizeableActivity="true" android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+            </application>
+          </manifest>
+          EOF
+          cat > app/src/main/res/values/styles.xml <<'EOF'
+          <resources><style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar"><item name="android:windowLightStatusBar">true</item><item name="android:statusBarColor">#F5F8FF</item><item name="android:navigationBarColor">#F5F8FF</item></style></resources>
+          EOF
+          cat > app/src/main/java/com/my120/health/MainActivity.java <<'EOF'
+          package com.my120.health;
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.*;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.view.WindowInsets;
+          import android.view.View;
+          public class MainActivity extends Activity {
+            private WebView web;
+            private static final String HOME="https://my120-leonobeng-2370.vercel.app";
+            @Override public void onCreate(Bundle b) {
+              super.onCreate(b);
+              web=new WebView(this);
+              setContentView(web);
+              web.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i.consumeSystemWindowInsets();});
+              web.getSettings().setJavaScriptEnabled(true);
+              web.getSettings().setDomStorageEnabled(true);
+              web.getSettings().setAllowFileAccess(false);
+              web.getSettings().setAllowContentAccess(false);
+              web.getSettings().setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+              web.setWebViewClient(new WebViewClient(){
+                @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r){
+                  Uri u=r.getUrl();
+                  if("https".equals(u.getScheme())&&"my120-leonobeng-2370.vercel.app".equals(u.getHost()))return false;
+                  if("https".equals(u.getScheme())){try{startActivity(new Intent(Intent.ACTION_VIEW,u));}catch(Exception ignored){}}
+                  return true;
+                }
+              });
+              web.setWebChromeClient(new WebChromeClient());
+              if(b==null)web.loadUrl(HOME);else web.restoreState(b);
+            }
+            @Override protected void onSaveInstanceState(Bundle b){web.saveState(b);super.onSaveInstanceState(b);}
+            @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
+          }
+          EOF
+      - name: Compile signed debug APK
+        run: |
+          cd android-test
+          gradle :app:assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../My120-alpha-0.4.1-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify ../My120-alpha-0.4.1-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: My120-alpha-0.4.1-test
+          path: My120-alpha-0.4.1-test.apk
+          if-no-files-found: error
