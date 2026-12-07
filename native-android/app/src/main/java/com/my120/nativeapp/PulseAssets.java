@@ -17,10 +17,11 @@ final class PulseAssets {
  static final int[] MILESTONES={0,7,30,90,180,365};
  static final int[] ENERGY={0xff4276d9,0xffc6d5e7,0xffffcd5b,0xffac7bff,0xff78e5fa,0xffdda2ff};
  static int frames(String a){return a.equals("wave")?16:12;}
+ static final int PREMIUM_CELL=512;
  static int frameMs(String a){return a.equals("wave")?110:a.equals("victory")?150:100;}
  final Context context;
  final File directory;
- final LruCache<String,Bitmap> cache=new LruCache<String,Bitmap>(20*1024*1024){@Override protected int sizeOf(String k,Bitmap b){return b.getByteCount();}};
+ final LruCache<String,Bitmap> cache=new LruCache<String,Bitmap>(48*1024*1024){@Override protected int sizeOf(String k,Bitmap b){return b.getByteCount();}};
  PulseAssets(Context c){context=c;directory=new File(c.getFilesDir(),"pulse-assets");}
  boolean bundled(){try{Set<String> names=new HashSet<>(Arrays.asList(context.getAssets().list("pulse")));for(String action:ACTIONS)if(!names.contains(action+".webp"))return false;return true;}catch(Exception e){return false;}}
  boolean available(){if(bundled())return true;for(String action:ACTIONS){if(!new File(directory,action+".webp").isFile())return false;}return true;}
@@ -28,7 +29,7 @@ final class PulseAssets {
   if(!Arrays.asList(ACTIONS).contains(action))return null;
   Bitmap b=cache.get(action);if(b!=null)return b;
   File f=new File(directory,action+".webp");
-  if(bundled()){try(InputStream in=context.getAssets().open("pulse/"+action+".webp")){b=BitmapFactory.decodeStream(in);}catch(IOException e){return null;}}else if(f.isFile()){b=BitmapFactory.decodeFile(f.getAbsolutePath());}else return null;if(b!=null&&b.getWidth()==1024&&b.getHeight()==(frames(action)+3)/4*256){cache.put(action,b);return b;}return null;
+  if(bundled()){try(InputStream in=context.getAssets().open("pulse/"+action+".webp")){b=BitmapFactory.decodeStream(in);}catch(IOException e){return null;}}else if(f.isFile()){b=BitmapFactory.decodeFile(f.getAbsolutePath());}else return null;if(b!=null&&(b.getWidth()==1024||b.getWidth()==2048)&&b.getHeight()==(frames(action)+3)/4*(b.getWidth()/4)){cache.put(action,b);return b;}return null;
  }
  static void remove(File f){File[] fs=f.listFiles();if(fs!=null)for(File child:fs)remove(child);f.delete();}
  void importPack(Uri uri)throws IOException{
@@ -66,7 +67,7 @@ final class PulseAssets {
  }
  void draw(Canvas c,Paint p,String action,int frame,RectF bounds,int skin,int alpha){
   Bitmap b=sheet(action);if(b==null)return;
-  int i=Math.max(0,Math.min(frames(action)-1,frame));Rect src=new Rect(i%4*256,i/4*256,(i%4+1)*256,(i/4+1)*256);
+  int i=Math.max(0,Math.min(frames(action)-1,frame)),cell=b.getWidth()/4;Rect src=new Rect(i%4*cell,i/4*cell,(i%4+1)*cell,(i/4+1)*cell);
   p.setAlpha(alpha);p.setColorFilter(filter(skin));c.drawBitmap(b,src,bounds,p);p.setColorFilter(null);p.setAlpha(255);
  }
  static class Player extends View{
@@ -95,7 +96,7 @@ final class PulseAssets {
    float size=Math.min(getWidth(),getHeight())*.94f,cx=getWidth()/2f,cy=getHeight()/2f;RectF bounds=new RectF(cx-size/2,cy-size/2,cx+size/2,cy+size/2);
    assets.draw(c,paint,action,frame,bounds,skin,255);
    if(motion&&action.equals("power")){float t=Math.min(1f,elapsed/(float)(frames(action)*frameMs(action)));paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(Math.max(1,size*.013f));paint.setColor(ENERGY[skin]);paint.setAlpha((int)(125*(1-t)));float r=size*(.18f+t*.32f);c.drawCircle(cx,cy,r,paint);paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);}
-   if(motion&&isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateDelayed(40);
+   if(motion&&isShown()&&getWindowVisibility()==View.VISIBLE)postInvalidateOnAnimation();
   }
   @Override protected void onWindowVisibilityChanged(int v){super.onWindowVisibilityChanged(v);if(v==View.VISIBLE)invalidate();}
   @Override protected void onAttachedToWindow(){super.onAttachedToWindow();invalidate();}
