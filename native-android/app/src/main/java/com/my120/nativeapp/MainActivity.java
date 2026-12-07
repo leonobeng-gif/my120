@@ -175,30 +175,42 @@ public class MainActivity extends Activity {
  boolean setupComplete(){return getPreferences(MODE_PRIVATE).getBoolean("initialSetupComplete",false);}
  boolean notificationsAllowed(){return getSystemService(NotificationManager.class).areNotificationsEnabled()&&(Build.VERSION.SDK_INT<33||checkSelfPermission("android.permission.POST_NOTIFICATIONS")==android.content.pm.PackageManager.PERMISSION_GRANTED);}
  void saveSetupName(EditText field){getPreferences(MODE_PRIVATE).edit().putString("firstName",val(field).replaceAll("[\\p{Cc}\\p{Cf}]","").trim()).apply();}
+
+ int onboardingStep(){return Math.max(0,Math.min(2,getPreferences(MODE_PRIVATE).getInt("onboardingStep",0)));}
+ void moveOnboarding(int step){getPreferences(MODE_PRIVATE).edit().putInt("onboardingStep",Math.max(0,Math.min(2,step))).apply();((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(),0);showOnboarding();}
+ void setupTitle(LinearLayout parent,String title,String subtitle){
+  TextView t=text(title,27,INK,true);t.setGravity(Gravity.CENTER);parent.addView(t);TextView sub=text(subtitle,15,MUTED,false);sub.setGravity(Gravity.CENTER);parent.addView(sub);
+ }
  void showOnboarding(){
   if(!unlocked){showLocked();return;}
-  android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);
-  LinearLayout page=vertical();page.setBackgroundColor(BG);page.setPadding(dp(16),dp(14),dp(16),dp(12));setContentView(page);
-  add(page,"My120 Hub",30,true);add(page,"Know your numbers.",15,false);
-  ScrollView sv=new ScrollView(this);sv.setFillViewport(true);LinearLayout content=vertical();sv.addView(content);page.addView(sv,new LinearLayout.LayoutParams(-1,0,1));
-  LinearLayout intro=card(content,"Welcome to your health hub");add(intro,"Let's personalise your experience and prepare your reminders before you begin.",15,false);
-  LinearLayout profile=card(content,"1 · Your name");
-  EditText name=field(profile,"First name (optional)",firstName(),android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);name.setSingleLine(true);name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
-  name.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){saveSetupName(name);}public void afterTextChanged(android.text.Editable e){}});
-  add(profile,"Pulse uses your first name for greetings and encouragement. You can leave it blank.",13,false);
-  LinearLayout permissions=card(content,"2 · App permissions");
-  add(permissions,"Notifications",17,true);add(permissions,"Receive private reminders to log readings and review scheduled medication.",14,false);
-  add(permissions,notificationsAllowed()?"Allowed":"Not allowed · Optional",13,true);
-  action(permissions,notificationsAllowed()?"Manage notifications":"Allow notifications",()->{saveSetupName(name);if(notificationsAllowed())startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));else askNotifications();});
-  add(permissions,"Alarms & reminders",17,true);add(permissions,"Precise alarm permission helps deliver reminders closer to your selected times. You may continue without it.",14,false);
-  add(permissions,ReminderReceiver.exact(this)?"Precise alarms available":"Approximate reminders · Optional",13,true);
-  if(Build.VERSION.SDK_INT>=31&&!ReminderReceiver.exact(this))action(permissions,"Allow precise alarms",()->{saveSetupName(name);try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}catch(Exception e){toast("Manage alarm access in Android settings.");}});
-  LinearLayout routine=card(content,"3 · Your daily routine");
-  add(routine,"Choose optional reading reminders now. You can change times later in MyRoutine. Medication reminders follow schedules you add in MyMeds.",14,false);
-  for(int i=0;i<2;i++){final int index=i;String key="bpReminder"+i;Switch sw=new Switch(this);sw.setTextColor(INK);sw.setText((i==0?"Morning reading":"Evening reading")+" · "+prefs.getString("bpTime"+i,i==0?"07:00":"20:00"));sw.setChecked(prefs.getBoolean(key,false));routine.addView(sw);sw.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean(key,on).apply());action(routine,"Change time",()->{saveSetupName(name);reminderTime(index);});}
-  Switch med=new Switch(this);med.setText("Medication reminders");med.setTextColor(INK);med.setChecked(prefs.getBoolean("medReminders",false));routine.addView(med);med.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("medReminders",on).apply());
-  add(routine,"Reminders are optional and do not replace medical advice or a prescribed treatment plan.",12,false);
-  action(page,"Complete setup",()->{saveSetupName(name);prefs.edit().putBoolean("initialSetupComplete",true).apply();tab="Home";syncReminders();show();});
+  android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);int step=onboardingStep();
+  LinearLayout page=vertical();page.setBackgroundColor(BG);page.setPadding(dp(20),dp(18),dp(20),dp(14));setContentView(page);page.setFocusableInTouchMode(true);
+  LinearLayout top=horizontal();top.setGravity(Gravity.CENTER_VERTICAL);page.addView(top);top.addView(text("My120 Hub",23,BLUE,true),new LinearLayout.LayoutParams(0,-2,1));top.addView(text("Step "+(step+1)+" of 3",13,MUTED,true));
+  LinearLayout progress=horizontal();page.addView(progress);for(int i=0;i<3;i++){View bar=new View(this);bar.setBackground(bg(i<=step?BLUE:PALE,4));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(5),1);lp.setMargins(dp(2),dp(8),dp(2),dp(12));progress.addView(bar,lp);}
+  ScrollView sv=new ScrollView(this);sv.setFillViewport(true);LinearLayout content=vertical();content.setPadding(0,dp(6),0,dp(8));sv.addView(content);page.addView(sv,new LinearLayout.LayoutParams(-1,0,1));
+  if(step==0){
+   if(companionEnabled()&&pulseAssets.available()){PulseAssets.Player pulse=new PulseAssets.Player(this,pulseAssets,0,companionMotion(),false);content.addView(pulse,new LinearLayout.LayoutParams(-1,dp(150)));pulse.post(()->pulse.play("wave"));}
+   else{ImageView mark=new ImageView(this);mark.setImageResource(R.drawable.ic_my120);content.addView(mark,new LinearLayout.LayoutParams(-1,dp(100)));}
+   setupTitle(content,"Let's get to know you.","Your health journey begins with you.");
+   LinearLayout profile=card(content,"What should Pulse call you?");
+   EditText name=field(profile,"First name (optional)",firstName(),android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS);name.setSingleLine(true);name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(40)});
+   name.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){saveSetupName(name);}public void afterTextChanged(android.text.Editable e){}});
+   add(profile,"Change or remove your name anytime.",12,false);page.requestFocus();
+  }else if(step==1){
+   setupTitle(content,personal("Stay on track")+".","Set up private routine reminders.");
+   LinearLayout n=card(content,"Notifications");add(n,"Reading and medication reminders.",14,false);add(n,notificationsAllowed()?"Allowed":"Not allowed · Optional",13,true);
+   action(n,notificationsAllowed()?"Manage notifications":"Allow notifications",()->{if(notificationsAllowed())startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));else askNotifications();});
+   LinearLayout alarms=card(content,"Precise alarms");add(alarms,"Reminders closer to your chosen time.",14,false);add(alarms,ReminderReceiver.exact(this)?"Available":"Approximate reminders · Optional",13,true);
+   if(Build.VERSION.SDK_INT>=31&&!ReminderReceiver.exact(this))action(alarms,"Allow precise alarms",()->{try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}catch(Exception e){toast("Manage alarm access in Android settings.");}});
+   add(content,"Both permissions are optional.",12,false);
+  }else{
+   setupTitle(content,"Build your routine.","Small habits. Every day.");
+   for(int i=0;i<2;i++){final int index=i;String key="bpReminder"+i;LinearLayout item=card(content,i==0?"Morning reading":"Evening reading");Switch sw=new Switch(this);sw.setTextColor(INK);sw.setText("Daily reminder");sw.setChecked(prefs.getBoolean(key,false));item.addView(sw);sw.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean(key,on).apply());action(item,"Time · "+prefs.getString("bpTime"+i,i==0?"07:00":"20:00"),()->reminderTime(index));}
+   LinearLayout item=card(content,"Medication reminders");Switch med=new Switch(this);med.setText("Follow MyMeds schedule");med.setTextColor(INK);med.setChecked(prefs.getBoolean("medReminders",false));item.addView(med);med.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("medReminders",on).apply());
+   add(content,"Change reminders anytime in MyRoutine.",12,false);
+  }
+  Button next=button(step==2?"Complete setup":"Continue",()->{if(step<2)moveOnboarding(step+1);else{prefs.edit().putBoolean("initialSetupComplete",true).remove("onboardingStep").apply();tab="Home";syncReminders();show();}});next.setBackground(bg(BLUE,14));next.setTextColor(dark?0xff101b30:Color.WHITE);page.addView(next,new LinearLayout.LayoutParams(-1,dp(52)));
+  if(step>0)action(page,"Back",()->moveOnboarding(step-1));
  }
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==1301&&unlocked&&!setupComplete())showOnboarding();}
  String firstName(){return getPreferences(MODE_PRIVATE).getString("firstName","");}
