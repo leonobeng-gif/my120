@@ -19,10 +19,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Install artwork processing dependency
+        run: python3 -m pip install --user Pillow==11.3.0
       - name: Verify and bundle approved Pulse artwork
         run: |
           python3 - <<'PY'
-          import hashlib, pathlib, zipfile
+          import hashlib, pathlib, zipfile, io
+          from PIL import Image, ImageFilter
           p = pathlib.Path('native-android/pulse-assets/My120_Pulse_Animation_Pack.zip')
           if not p.is_file():
               raise SystemExit('Missing approved Pulse asset pack: upload it once to native-android/pulse-assets/. No customer import is required.')
@@ -40,8 +43,24 @@ jobs:
                   data = z.read(name)
                   if len(data) > 3*1024*1024 or data[:4] != b'RIFF' or data[8:12] != b'WEBP':
                       raise SystemExit('Invalid WebP asset')
-                  (dest/name).write_bytes(data)
-          print('All seven approved animation sheets bundled.')
+                  # Resize each approved frame independently to avoid atlas-cell bleeding.
+                  source = Image.open(io.BytesIO(data)).convert('RGBA')
+                  if source.width != 1024 or source.height not in (768, 1024):
+                      raise SystemExit('Unexpected source sheet dimensions')
+                  rows = source.height // 256
+                  premium = Image.new('RGBA', (2048, rows * 512))
+                  for i in range(rows * 4):
+                      x, y = i % 4 * 256, i // 4 * 256
+                      frame = source.crop((x, y, x + 256, y + 256))
+                      # Alpha-aware Lanczos interpolation; do not invent new artwork.
+                      frame = frame.resize((512, 512), Image.Resampling.LANCZOS)
+                      alpha = frame.getchannel('A')
+                      rgb = frame.convert('RGB').filter(ImageFilter.UnsharpMask(radius=1.1, percent=45, threshold=3))
+                      rgb.putalpha(alpha)
+                      premium.paste(rgb, (i % 4 * 512, i // 4 * 512))
+                  premium.save(dest / name, 'WEBP', lossless=True, method=6)
+                  print(f'{name}: {premium.width}x{premium.height}, {(dest/name).stat().st_size:,} bytes')
+          print('All seven approved animation sheets bundled at 512-pixel enhanced frame resolution.')
           PY
       - name: Compile native application
         working-directory: native-android
