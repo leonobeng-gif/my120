@@ -82,7 +82,47 @@ public class MainActivity extends Activity {
  Cursor q(String sql,String... args){return db.rawQuery(sql,args);}
  String category(int s,int d){if(s>180||d>120)return "Severely high";if(s>=140||d>=90)return "Hypertensive Stage 2";if(s>=130||d>=80)return "Hypertensive Stage 1";if(s<90||d<60)return "Low component";if(s>=120)return "Elevated";return "Normal";}
  String reading(Cursor c){return c.getInt(2)+"/"+c.getInt(3)+" mmHg";}
- void home(){LinearLayout c=card(body,"Latest blood pressure");try(Cursor r=q("SELECT * FROM bp ORDER BY at DESC,id DESC LIMIT 1")){if(r.moveToFirst()){c.addView(text(reading(r),38,BLUE,true));int s=r.getInt(2),d=r.getInt(3);add(c,category(s,d)+" • "+r.getString(1),14,false);if(!r.isNull(4))add(c,"Pulse "+r.getInt(4)+" bpm",16,false);if(s>180||d>120)add(c,"If chest pain, breathing difficulty, weakness, vision or speech changes occur, seek emergency care. Otherwise repeat after one minute and contact a clinician promptly if still severely high.",14,true);}else add(c,"No readings recorded",15,false);}action(c,"+ Log reading",()->entry(-1));LinearLayout holder=body;if(getResources().getConfiguration().screenWidthDp>=600){LinearLayout row=horizontal();body.addView(row);LinearLayout left=vertical(),right=vertical();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.rightMargin=dp(6);row.addView(left,lp);row.addView(right,new LinearLayout.LayoutParams(0,-2,1));bpHistory(left);intakeHistory(right);}else{bpHistory(holder);intakeHistory(holder);}}
+ void home(){LinearLayout c=card(body,"Latest blood pressure");try(Cursor r=q("SELECT * FROM bp ORDER BY at DESC,id DESC LIMIT 1")){if(r.moveToFirst()){c.addView(text(reading(r),38,BLUE,true));int s=r.getInt(2),d=r.getInt(3);add(c,category(s,d)+" • "+r.getString(1),14,false);if(!r.isNull(4))add(c,"Pulse "+r.getInt(4)+" bpm",16,false);if(s>180||d>120)add(c,"If chest pain, breathing difficulty, weakness, vision or speech changes occur, seek emergency care. Otherwise repeat after one minute and contact a clinician promptly if still severely high.",14,true);}else add(c,"No readings recorded",15,false);}action(c,"+ Log reading",()->entry(-1));dailyHealthRings();LinearLayout holder=body;if(getResources().getConfiguration().screenWidthDp>=600){LinearLayout row=horizontal();body.addView(row);LinearLayout left=vertical(),right=vertical();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.rightMargin=dp(6);row.addView(left,lp);row.addView(right,new LinearLayout.LayoutParams(0,-2,1));bpHistory(left);intakeHistory(right);}else{bpHistory(holder);intakeHistory(holder);}}
+
+ class DailyProgress{
+  int bpCount,scheduled,taken,skipped;
+  float bpFraction(){return bpCount>0?1:0;}
+  float medFraction(){return scheduled>0?(float)taken/scheduled:0;}
+  float routineFraction(){return (bpFraction()+(scheduled>0?medFraction():0))/(scheduled>0?2:1);}
+ }
+ DailyProgress dailyProgress(){
+  DailyProgress p=new DailyProgress();
+  try(Cursor r=q("SELECT COUNT(*) FROM bp WHERE substr(at,1,10)=?",today())){if(r.moveToFirst())p.bpCount=r.getInt(0);}
+  try(Cursor r=q("SELECT COUNT(m.id),COALESCE(SUM(CASE WHEN i.status='taken' THEN 1 ELSE 0 END),0),COALESCE(SUM(CASE WHEN i.status='skipped' THEN 1 ELSE 0 END),0) FROM med m LEFT JOIN intake i ON i.med=m.id AND i.day=? AND i.scheduled=m.time",today())){if(r.moveToFirst()){p.scheduled=r.getInt(0);p.taken=r.getInt(1);p.skipped=r.getInt(2);}}
+  return p;
+ }
+ void dailyHealthRings(){
+  DailyProgress p=dailyProgress();LinearLayout card=card(body,"Your daily journey");add(card,"Small actions. Meaningful progress.",13,false);
+  LinearLayout panel=getResources().getConfiguration().screenWidthDp>=600?horizontal():vertical();panel.setGravity(Gravity.CENTER_VERTICAL);card.addView(panel);
+  HealthRings rings=new HealthRings(p);panel.addView(rings,getResources().getConfiguration().screenWidthDp>=600?new LinearLayout.LayoutParams(0,dp(210),1):new LinearLayout.LayoutParams(-1,dp(210)));
+  LinearLayout legend=vertical();panel.addView(legend,getResources().getConfiguration().screenWidthDp>=600?new LinearLayout.LayoutParams(0,-2,1):new LinearLayout.LayoutParams(-1,-2));
+  ringLegend(legend,BLUE,"Blood pressure",p.bpCount>0?"Recorded today":"Not recorded",()->entry(-1));
+  ringLegend(legend,0xff8b79cc,"Medication intake",p.scheduled==0?"No medication scheduled":p.taken+"/"+p.scheduled+" confirmed"+(p.skipped>0?" · "+p.skipped+" skipped":""),()->goTo("Routine"));
+  ringLegend(legend,0xff52b6a0,"Daily routine",Math.round(p.routineFraction()*100)+"% of today's monitoring and medication routine",()->goTo("Routine"));
+  if(p.routineFraction()>=1)add(card,"✓ Daily journey complete",14,true);
+  add(card,"Progress reflects recorded actions, not BP values. Follow your prescribed schedule; extra readings or doses do not increase progress.",12,false);
+ }
+ void ringLegend(LinearLayout parent,int color,String label,String detail,Runnable action){
+  LinearLayout row=horizontal();row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(dp(4),dp(6),dp(4),dp(6));
+  View dot=new View(this);dot.setBackground(bg(color,10));row.addView(dot,new LinearLayout.LayoutParams(dp(11),dp(11)));
+  LinearLayout info=vertical();info.setPadding(dp(10),0,dp(5),0);add(info,label,14,true);add(info,detail,12,false);row.addView(info,new LinearLayout.LayoutParams(0,-2,1));TextView arrow=text("›",23,BLUE,true);row.addView(arrow);
+  row.setMinimumHeight(dp(48));row.setFocusable(true);row.setContentDescription(label+", "+detail);row.setOnClickListener(v->action.run());parent.addView(row,new LinearLayout.LayoutParams(-1,-2));
+ }
+ class HealthRings extends View{
+  final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);final DailyProgress progress;final long started=SystemClock.uptimeMillis();final boolean motion=android.animation.ValueAnimator.areAnimatorsEnabled();
+  HealthRings(DailyProgress p){super(MainActivity.this);progress=p;setContentDescription("Daily progress "+Math.round(p.routineFraction()*100)+" percent. Blood pressure "+(p.bpCount>0?"recorded":"not recorded")+". Medication "+p.taken+" of "+p.scheduled+" confirmed.");}
+  @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);float unit=Math.min(getWidth()/240f,getHeight()/220f),cx=getWidth()/2f,cy=getHeight()/2f;float t=motion?Math.min(1f,(SystemClock.uptimeMillis()-started)/700f):1f;float ease=1-(1-t)*(1-t)*(1-t);float[] values={progress.bpFraction(),progress.medFraction(),progress.routineFraction()};int[] colors={BLUE,0xff8b79cc,0xff52b6a0};
+   paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(13*unit);paint.setStrokeCap(Paint.Cap.ROUND);
+   for(int i=0;i<3;i++){float r=(93-i*20)*unit;RectF oval=new RectF(cx-r,cy-r,cx+r,cy+r);paint.setColor(colors[i]);paint.setAlpha(i==1&&progress.scheduled==0?20:38);canvas.drawOval(oval,paint);paint.setAlpha(255);if(values[i]>0)canvas.drawArc(oval,-90,Math.min(359.8f,360*values[i]*ease),false,paint);}
+   paint.setStyle(Paint.Style.FILL);paint.setColor(INK);paint.setTextAlign(Paint.Align.CENTER);paint.setTypeface(Typeface.create("sans-serif",Typeface.BOLD));paint.setTextSize(27*unit);canvas.drawText(Math.round(progress.routineFraction()*100*ease)+"%",cx,cy+5*unit,paint);
+   paint.setTypeface(Typeface.DEFAULT);paint.setTextSize(10*unit);canvas.drawText("Daily progress",cx,cy+21*unit,paint);if(t<1&&isShown())postInvalidateOnAnimation();
+  }
+ }
  void bpHistory(LinearLayout parent){LinearLayout c=card(parent,"Reading history");int count=0;try(Cursor r=q("SELECT * FROM bp ORDER BY at DESC,id DESC")){count=r.getCount();while(r.moveToNext()&&(allBP||r.getPosition()<3)){long id=r.getLong(0);add(c,reading(r),18,true);add(c,r.getString(1)+" • "+category(r.getInt(2),r.getInt(3)),13,false);action(c,"Edit / delete",()->entry(id));}}if(count==0)add(c,"No readings yet.",14,false);if(count>3)action(c,allBP?"Back":"See more · "+count+" readings",()->{allBP=!allBP;show();});}
  void intakeHistory(LinearLayout parent){LinearLayout c=card(parent,"Medication intake history");int count=0;try(Cursor r=q("SELECT name,dose,at,qty FROM intake WHERE status='taken' ORDER BY at DESC,id DESC")){count=r.getCount();while(r.moveToNext()&&(allMeds||r.getPosition()<3)){add(c,r.getString(0)+" · "+r.getString(1),16,true);add(c,r.getString(2)+" · "+r.getDouble(3)+" tablet(s) · Taken",13,false);}}if(count==0)add(c,"No confirmed intakes yet.",14,false);if(count>3)action(c,allMeds?"Back":"See more · "+count+" intakes",()->{allMeds=!allMeds;show();});}
  EditText field(LinearLayout l,String label,String value,int type){add(l,label,14,false);EditText e=new EditText(this);e.setText(value);e.setTextColor(INK);e.setTextSize(16);e.setInputType(type);e.setSingleLine(true);l.addView(e);return e;}
