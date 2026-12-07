@@ -1,0 +1,6 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:padding="12dp" android:background="#DCE8FC">
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="My120 Hub" android:textColor="#26354D" android:textSize="18sp" android:textStyle="bold"/>
+<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Know your numbers." android:textColor="#26354D" android:textSize="12sp"/>
+<Button android:id="@+id/widget_bp" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Log blood pressure" android:textAllCaps="false"/>
+<Button android:id="@+id/widget_routine" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="MyRoutine" android:textAllCaps="false"/>
+</LinearLayout>
