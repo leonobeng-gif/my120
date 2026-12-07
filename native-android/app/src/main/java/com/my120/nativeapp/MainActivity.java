@@ -413,7 +413,10 @@ public class MainActivity extends Activity {
  String start(){return LocalDate.now().minusDays(period-1).toString();}
  void periodButtons(LinearLayout c){LinearLayout r=horizontal();for(int n:new int[]{7,14,30,90})r.addView(button(""+n+"d",()->{period=n;show();}),new LinearLayout.LayoutParams(0,-2,1));c.addView(r);}
 
- LocalDate insightFrom=null,insightTo=null;
+ LocalDate insightFrom=null,insightTo=null; int insightPeriod=30; long insightOffset=0;
+ LocalDate insightEnd(){return insightTo==null?LocalDate.now().minusDays(insightOffset*insightPeriod):insightTo;}
+ LocalDate insightStart(){return insightFrom==null?insightEnd().minusDays(insightPeriod-1):insightFrom;}
+ void shiftInsight(int direction){LocalDate from=insightStart(),to=insightEnd();long span=java.time.temporal.ChronoUnit.DAYS.between(from,to)+1;if(insightFrom==null){insightOffset=Math.max(0,insightOffset-direction);}else{LocalDate end=to.plusDays(direction*span);if(end.isAfter(LocalDate.now()))end=LocalDate.now();insightTo=end;insightFrom=end.minusDays(span-1);}insightDay="";show();}
  boolean chartSys=true,chartDia=true,chartPulse=false;
  String insightDay=""; int chartMode=0;
  class InsightData {
@@ -437,15 +440,21 @@ public class MainActivity extends Activity {
  }
  String fmt(double v){return String.format(Locale.US,"%.1f",v);}
  String signed(double v){return String.format(Locale.US,"%+.1f",v);}
- void chooseInsightDates(){LocalDate from=insightFrom==null?LocalDate.parse(start()):insightFrom,to=insightTo==null?LocalDate.now():insightTo;LinearLayout l=form();EditText f=field(l,"From (yyyy-MM-dd)",from.toString(),1),t=field(l,"To (yyyy-MM-dd)",to.toString(),1);AlertDialog dialog=new TrackedBuilder().setTitle("Custom date range").setView(l).setNegativeButton("Cancel",null).setPositiveButton("Apply",null).create();dialog.show();dialog.getButton(-1).setOnClickListener(v->{try{LocalDate x=LocalDate.parse(val(f)),y=LocalDate.parse(val(t));long span=java.time.temporal.ChronoUnit.DAYS.between(x,y);if(span<0||span>365||y.isAfter(LocalDate.now()))throw new Exception();insightFrom=x;insightTo=y;insightDay="";dialog.dismiss();show();}catch(Exception e){toast("Choose a valid date range of up to 366 days, ending today or earlier.");}});}
+ void chooseInsightDates(){LocalDate from=insightStart(),to=insightEnd();LinearLayout l=form();EditText f=field(l,"From (yyyy-MM-dd)",from.toString(),1),t=field(l,"To (yyyy-MM-dd)",to.toString(),1);AlertDialog dialog=new TrackedBuilder().setTitle("Custom date range").setView(l).setNegativeButton("Cancel",null).setPositiveButton("Apply",null).create();dialog.show();dialog.getButton(-1).setOnClickListener(v->{try{LocalDate x=LocalDate.parse(val(f)),y=LocalDate.parse(val(t));long span=java.time.temporal.ChronoUnit.DAYS.between(x,y);if(span<0||span>365||y.isAfter(LocalDate.now()))throw new Exception();insightFrom=x;insightTo=y;insightDay="";dialog.dismiss();show();}catch(Exception e){toast("Choose a valid date range of up to 366 days, ending today or earlier.");}});}
  LinearLayout insightRow(LinearLayout parent){LinearLayout r=horizontal();parent.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;}
  LinearLayout insightColumn(LinearLayout r,float weight,boolean gap){LinearLayout l=vertical();LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,weight);if(gap)p.rightMargin=dp(8);r.addView(l,p);return l;}
  void insightMetric(LinearLayout parent,String label,String value,String unit){LinearLayout c=card(parent,"");c.addView(text(label,12,MUTED,false));c.addView(text(value,23,BLUE,true));c.addView(text(unit,12,MUTED,false));}
- void insightRange(LinearLayout parent){LinearLayout row=insightRow(parent);for(int days:new int[]{7,14,30,90}){boolean selected=insightFrom==null&&period==days;Button b=button((selected?"✓ ":"")+days+"D",()->{period=days;insightFrom=null;insightTo=null;insightDay="";show();});b.setBackground(bg(selected?BLUE:PALE,12));b.setTextColor(selected?(dark?0xff101b30:Color.WHITE):INK);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(44),1);p.rightMargin=dp(3);row.addView(b,p);}action(parent,insightFrom==null?"Custom date range":"Custom · "+insightFrom+" to "+insightTo,()->chooseInsightDates());}
+ void insightRange(LinearLayout parent){
+  LinearLayout top=horizontal();top.setGravity(Gravity.CENTER_VERTICAL);TextView label=text("Reporting period",13,MUTED,false);top.addView(label,new LinearLayout.LayoutParams(0,-2,1));
+  Button select=button((insightFrom==null?"Last "+insightPeriod+" days":"Custom range")+"  ▾",()->{});top.addView(select,new LinearLayout.LayoutParams(-2,dp(44)));select.setOnClickListener(v->{PopupMenu menu=new PopupMenu(this,select);for(int days:new int[]{7,14,30,90})menu.getMenu().add(0,days,days,"Last "+days+" days"+(insightFrom==null&&insightPeriod==days?"  ✓":""));menu.getMenu().add(0,999,999,"Custom range");menu.setOnMenuItemClickListener(item->{int id=item.getItemId();if(id==999){chooseInsightDates();return true;}insightPeriod=id;insightOffset=0;insightFrom=null;insightTo=null;insightDay="";show();return true;});menu.show();});parent.addView(top);
+  LinearLayout timeline=horizontal();timeline.setGravity(Gravity.CENTER_VERTICAL);timeline.setBackground(bg(PALE,14));timeline.setPadding(dp(4),dp(5),dp(4),dp(5));Button prev=button("‹",()->shiftInsight(-1));prev.setTextSize(25);prev.setContentDescription("Previous reporting period");timeline.addView(prev,new LinearLayout.LayoutParams(dp(44),dp(48)));
+  LinearLayout center=vertical();center.setGravity(Gravity.CENTER);LocalDate from=insightStart(),to=insightEnd();DateTimeFormatter date=DateTimeFormatter.ofPattern("d MMM yyyy",Locale.getDefault());TextView dates=text(from.format(date)+" – "+to.format(date),14,INK,true);dates.setGravity(Gravity.CENTER);center.addView(dates);TextView status=text(to.equals(LocalDate.now())?"Current period":"Historical period",12,MUTED,false);status.setGravity(Gravity.CENTER);center.addView(status);timeline.addView(center,new LinearLayout.LayoutParams(0,-2,1));
+  Button next=button("›",()->shiftInsight(1));next.setTextSize(25);next.setContentDescription("Next reporting period");next.setEnabled(to.isBefore(LocalDate.now()));next.setAlpha(next.isEnabled()?1f:.35f);timeline.addView(next,new LinearLayout.LayoutParams(dp(44),dp(48)));parent.addView(timeline);
+ }
  void insights(){
-  LocalDate from=insightFrom==null?LocalDate.parse(start()):insightFrom,to=insightTo==null?LocalDate.now():insightTo;
+  LocalDate from=insightStart(),to=insightEnd();
   InsightData d=new InsightData(from,to),previous=new InsightData(from.minusDays(d.n),from.minusDays(1));
-  LinearLayout heading=card(body,"MyInsights");add(heading,"Understand your health trends",14,false);insightRange(heading);add(heading,from+"  —  "+to,12,false);
+  LinearLayout heading=card(body,"MyInsights");add(heading,"Understand your health trends",14,false);insightRange(heading);
   LinearLayout hero=card(body,"");hero.setBackground(bg(dark?0xff29466c:0xff4276d9,20));int white=Color.WHITE,soft=0xffe2ecff;
   hero.addView(text("Average blood pressure",14,soft,false));hero.addView(text(d.average()+(d.total==0?"":" mmHg"),32,white,true));
   hero.addView(text(d.total==0?"No readings in this period":d.target.assess(d.sumS/d.total,d.sumD/d.total)+" · average",16,white,true));hero.addView(text(d.target.reference(),13,soft,false));hero.addView(text(d.total+" readings • "+d.days+" of "+d.n+" days monitored",12,soft,false));
