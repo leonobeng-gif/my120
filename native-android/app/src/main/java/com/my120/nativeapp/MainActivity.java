@@ -56,30 +56,56 @@ public class MainActivity extends Activity {
   for(int i=0;i<times.length;i++){final long choice=times[i];action(c,(delay==choice?"✓ ":"")+labels[i],()->authenticate("Confirm security settings",()->{getPreferences(MODE_PRIVATE).edit().putLong("lockDelay",choice).apply();show();}));}
   action(c,"Lock My120 now",()->lockNow());add(c,"Account login, encrypted database and cloud sync are not yet implemented. Shared reports are not password-encrypted.",12,false);
  }
+
+ private static final long AWAKENING_MS=3000L;
+ void finishAwakening(){
+  if(!splashActive||isFinishing()||isDestroyed())return;
+  splashActive=false;splashHandler.removeCallbacksAndMessages(null);show();
+ }
  void launchSplash(){applyAppearance();
   if(!android.animation.ValueAnimator.areAnimatorsEnabled()){show();return;}
-  splashActive=true;
-  PulseSplash screen=new PulseSplash();
-  screen.setContentDescription("My120. Know your numbers. Opening application.");
-  setContentView(screen);
-  splashHandler.postDelayed(()->{if(isFinishing()||isDestroyed())return;splashActive=false;show();},1500);
+  splashActive=true;PulseSplash screen=new PulseSplash();
+  screen.setContentDescription("My120. Know your numbers. Tap to skip introduction.");
+  screen.setOnClickListener(v->finishAwakening());screen.setFocusable(true);
+  setContentView(screen);splashHandler.postDelayed(()->finishAwakening(),AWAKENING_MS);
  }
  class PulseSplash extends View{
-  final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+  final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG|Paint.FILTER_BITMAP_FLAG);
   final long started=SystemClock.uptimeMillis();
   PulseSplash(){super(MainActivity.this);setBackgroundColor(BG);}
+  float clamp(float x){return Math.max(0f,Math.min(1f,x));}
+  float smooth(float x){float k=clamp(x);return k*k*(3-2*k);}
   void circle(Canvas c,float x,float y,float radius,int color,int alpha){p.setStyle(Paint.Style.FILL);p.setColor(color);p.setAlpha(alpha);c.drawCircle(x,y,radius,p);p.setAlpha(255);}
   @Override protected void onDraw(Canvas c){
-   super.onDraw(c);float w=getWidth(),h=getHeight(),cx=w/2f,cy=h*.40f,unit=Math.min(dp(1),Math.min(w/320f,h/500f));float t=Math.min(1f,(SystemClock.uptimeMillis()-started)/1500f);
-   for(int i=0;i<3;i++){float phase=(t*1.1f+i/3f)%1f;circle(c,cx,cy,(32+phase*58)*unit,BLUE,(int)(37*(1-phase)));}
-   boolean reveal=pulseAssets.available()&&companionEnabled()&&companionMotion();int crestAlpha=reveal?(int)(255*Math.max(0,1-Math.max(0,t-.35f)*3.5f)):255;circle(c,cx,cy,31*unit,0xff4276d9,crestAlpha);
-   p.setColor(Color.WHITE);p.setAlpha(crestAlpha);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.7f*unit);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
-   Path ecg=new Path();ecg.moveTo(cx-20*unit,cy);ecg.lineTo(cx-10*unit,cy);ecg.lineTo(cx-4*unit,cy-13*unit);ecg.lineTo(cx+4*unit,cy+13*unit);ecg.lineTo(cx+10*unit,cy);ecg.lineTo(cx+20*unit,cy);c.drawPath(ecg,p);p.setAlpha(255);
-   if(reveal&&t>.35f){float k=Math.min(1,(t-.35f)*3f);float size=(100+65*k)*unit;pulseAssets.draw(c,p,"wave",(int)(t*15),new RectF(cx-size/2,cy-size/2,cx+size/2,cy+size/2),0,(int)(255*k));}
+   super.onDraw(c);
+   float w=getWidth(),h=getHeight(),cx=w/2f,cy=h*.40f,unit=Math.min(dp(1),Math.min(w/320f,h/500f));
+   float elapsed=Math.min(AWAKENING_MS,SystemClock.uptimeMillis()-started);
+   boolean reveal=pulseAssets.available()&&companionEnabled()&&companionMotion();
+   float incoming=smooth(elapsed/500f),outgoing=1-smooth((elapsed-2700f)/300f);
+   for(int i=0;i<3;i++){
+    float phase=((elapsed/1250f)+i/3f)%1f;
+    circle(c,cx,cy,(38+phase*75)*unit,BLUE,(int)(48*(1-phase)*incoming*outgoing));
+   }
+   float materialise=reveal?smooth((elapsed-1100f)/550f):0f;
+   float crestSize=44*unit*(.8f+.2f*incoming);
+   int crestAlpha=(int)(255*incoming*(1-materialise)*outgoing);
+   if(crestAlpha>0){
+    c.save();c.translate(cx,cy);c.scale(crestSize/50f,crestSize/50f);
+    Path heart=new Path();heart.moveTo(0,44);heart.cubicTo(-13,33,-48,7,-48,-16);heart.cubicTo(-48,-46,-13,-55,0,-29);heart.cubicTo(13,-55,48,-46,48,-16);heart.cubicTo(48,7,13,33,0,44);heart.close();
+    p.setStyle(Paint.Style.FILL);p.setColor(0xff4276d9);p.setAlpha(crestAlpha);c.drawPath(heart,p);
+    p.setColor(Color.WHITE);p.setAlpha(crestAlpha);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3.4f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+    Path ecg=new Path();ecg.moveTo(-32,0);ecg.lineTo(-16,0);ecg.lineTo(-8,-16);ecg.lineTo(4,18);ecg.lineTo(14,0);ecg.lineTo(32,0);c.drawPath(ecg,p);p.setAlpha(255);c.restore();
+   }
+   if(reveal&&elapsed>1100f){
+    float size=(136+72*materialise)*unit;
+    int frame=Math.min(15,Math.max(0,(int)((elapsed-1100f)/100f)));
+    pulseAssets.draw(c,p,"wave",frame,new RectF(cx-size/2,cy-size/2,cx+size/2,cy+size/2),skin(),(int)(255*materialise*outgoing));
+   }
    p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(44*unit);p.setTextAlign(Paint.Align.LEFT);float left=cx-(p.measureText("My")+p.measureText("120"))/2f;
-   int a=(int)(255*Math.min(1f,t*3f+.25f));p.setColor(INK);p.setAlpha(a);c.drawText("My",left,cy+127*unit,p);float off=p.measureText("My");p.setColor(BLUE);p.setAlpha(a);c.drawText("120",left+off,cy+127*unit,p);
-   p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(14*unit);p.setTextAlign(Paint.Align.CENTER);p.setColor(MUTED);p.setAlpha(a);c.drawText("Know your numbers.",cx,cy+151*unit,p);p.setAlpha(255);
-   if(t<1&&splashActive)postInvalidateOnAnimation();
+   int a=(int)(255*smooth(elapsed/650f)*outgoing);p.setColor(INK);p.setAlpha(a);c.drawText("My",left,cy+127*unit,p);float off=p.measureText("My");p.setColor(BLUE);p.setAlpha(a);c.drawText("120",left+off,cy+127*unit,p);
+   p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(14*unit);p.setTextAlign(Paint.Align.CENTER);p.setColor(MUTED);p.setAlpha(a);c.drawText("Know your numbers.",cx,cy+151*unit,p);
+   p.setTextSize(11*unit);p.setAlpha((int)(160*smooth((elapsed-500)/500f)*outgoing));c.drawText("Tap to skip",cx,h-dp(30),p);p.setAlpha(255);
+   if(elapsed<AWAKENING_MS&&splashActive&&isShown())postInvalidateOnAnimation();
   }
  }
 
