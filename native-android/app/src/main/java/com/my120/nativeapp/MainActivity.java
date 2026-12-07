@@ -176,8 +176,8 @@ public class MainActivity extends Activity {
  boolean notificationsAllowed(){return getSystemService(NotificationManager.class).areNotificationsEnabled()&&(Build.VERSION.SDK_INT<33||checkSelfPermission("android.permission.POST_NOTIFICATIONS")==android.content.pm.PackageManager.PERMISSION_GRANTED);}
  void saveSetupName(EditText field){getPreferences(MODE_PRIVATE).edit().putString("firstName",val(field).replaceAll("[\\p{Cc}\\p{Cf}]","").trim()).apply();}
 
- int onboardingStep(){return Math.max(0,Math.min(2,getPreferences(MODE_PRIVATE).getInt("onboardingStep",0)));}
- void moveOnboarding(int step){getPreferences(MODE_PRIVATE).edit().putInt("onboardingStep",Math.max(0,Math.min(2,step))).apply();((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(),0);showOnboarding();}
+ int onboardingStep(){return Math.max(0,Math.min(3,getPreferences(MODE_PRIVATE).getInt("onboardingStep",0)));}
+ void moveOnboarding(int step){getPreferences(MODE_PRIVATE).edit().putInt("onboardingStep",Math.max(0,Math.min(3,step))).apply();((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(),0);showOnboarding();}
  void setupTitle(LinearLayout parent,String title,String subtitle){
   TextView t=text(title,27,INK,true);t.setGravity(Gravity.CENTER);parent.addView(t);TextView sub=text(subtitle,15,MUTED,false);sub.setGravity(Gravity.CENTER);parent.addView(sub);
  }
@@ -185,8 +185,8 @@ public class MainActivity extends Activity {
   if(!unlocked){showLocked();return;}
   android.content.SharedPreferences prefs=getPreferences(MODE_PRIVATE);int step=onboardingStep();
   LinearLayout page=vertical();page.setBackgroundColor(BG);page.setPadding(dp(20),dp(18),dp(20),dp(14));setContentView(page);page.setFocusableInTouchMode(true);
-  LinearLayout top=horizontal();top.setGravity(Gravity.CENTER_VERTICAL);page.addView(top);top.addView(text("My120 Hub",23,BLUE,true),new LinearLayout.LayoutParams(0,-2,1));top.addView(text("Step "+(step+1)+" of 3",13,MUTED,true));
-  LinearLayout progress=horizontal();page.addView(progress);for(int i=0;i<3;i++){View bar=new View(this);bar.setBackground(bg(i<=step?BLUE:PALE,4));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(5),1);lp.setMargins(dp(2),dp(8),dp(2),dp(12));progress.addView(bar,lp);}
+  LinearLayout top=horizontal();top.setGravity(Gravity.CENTER_VERTICAL);page.addView(top);top.addView(text("My120 Hub",23,BLUE,true),new LinearLayout.LayoutParams(0,-2,1));top.addView(text("Step "+(step+1)+" of 4",13,MUTED,true));
+  LinearLayout progress=horizontal();page.addView(progress);for(int i=0;i<4;i++){View bar=new View(this);bar.setBackground(bg(i<=step?BLUE:PALE,4));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(5),1);lp.setMargins(dp(2),dp(8),dp(2),dp(12));progress.addView(bar,lp);}
   ScrollView sv=new ScrollView(this);sv.setFillViewport(true);LinearLayout content=vertical();content.setPadding(0,dp(6),0,dp(8));sv.addView(content);page.addView(sv,new LinearLayout.LayoutParams(-1,0,1));
   if(step==0){
    if(companionEnabled()&&pulseAssets.available()){PulseAssets.Player pulse=new PulseAssets.Player(this,pulseAssets,0,companionMotion(),false);content.addView(pulse,new LinearLayout.LayoutParams(-1,dp(150)));pulse.post(()->pulse.play("wave"));}
@@ -197,26 +197,28 @@ public class MainActivity extends Activity {
    name.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){saveSetupName(name);}public void afterTextChanged(android.text.Editable e){}});
    add(profile,"Change or remove your name anytime.",12,false);page.requestFocus();
   }else if(step==1){
-   setupTitle(content,"App Permissions","Stay connected to your health routine.");
-   LinearLayout n=card(content,"Notifications");add(n,"Receive daily health reminders.",14,false);
-   boolean notificationGranted=notificationsAllowed();
-   Button allowNotifications=button(notificationGranted?"✓ Allowed":"Allow notifications",()->askNotifications());
-   allowNotifications.setEnabled(!notificationGranted);
-   allowNotifications.setBackground(bg(notificationGranted?PALE:BLUE,12));allowNotifications.setTextColor(notificationGranted?INK:(dark?0xff101b30:Color.WHITE));
-   n.addView(allowNotifications,new LinearLayout.LayoutParams(-1,dp(48)));
-   LinearLayout alarms=card(content,"Alarms");add(alarms,"Enable precise reminder scheduling.",14,false);
-   boolean alarmGranted=ReminderReceiver.exact(this);
-   Button allowAlarms=button(alarmGranted?"✓ Allowed":"Allow alarms",()->{if(Build.VERSION.SDK_INT>=31){try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}catch(Exception e){toast("Manage alarm access in Android settings.");}}});
-   allowAlarms.setEnabled(!alarmGranted);allowAlarms.setBackground(bg(alarmGranted?PALE:BLUE,12));allowAlarms.setTextColor(alarmGranted?INK:(dark?0xff101b30:Color.WHITE));
-   alarms.addView(allowAlarms,new LinearLayout.LayoutParams(-1,dp(48)));
-   add(content,"You can grant permissions later.",12,false);
+   ImageView symbol=new ImageView(this);symbol.setImageResource(R.drawable.ic_reminder);symbol.setColorFilter(BLUE);symbol.setPadding(dp(36),dp(24),dp(36),dp(24));content.addView(symbol,new LinearLayout.LayoutParams(-1,dp(120)));
+   setupTitle(content,"Enable notifications","Receive reminders to log your readings and medication intake.");
+   LinearLayout n=card(content,"");boolean granted=notificationsAllowed();
+   Button allow=button(granted?"✓ Notifications allowed":"Allow notifications",()->askNotifications());
+   allow.setEnabled(!granted);allow.setBackground(bg(granted?PALE:BLUE,12));allow.setTextColor(granted?INK:(dark?0xff101b30:Color.WHITE));
+   n.addView(allow,new LinearLayout.LayoutParams(-1,dp(52)));
+   add(content,"Optional. You can enable notifications later.",12,false);
+  }else if(step==2){
+   ImageView symbol=new ImageView(this);symbol.setImageResource(android.R.drawable.ic_lock_idle_alarm);symbol.setColorFilter(BLUE);symbol.setPadding(dp(36),dp(24),dp(36),dp(24));content.addView(symbol,new LinearLayout.LayoutParams(-1,dp(120)));
+   setupTitle(content,"Enable alarms","Help My120 Hub deliver reminders at your selected times.");
+   LinearLayout alarms=card(content,"");boolean granted=ReminderReceiver.exact(this);
+   Button allow=button(granted?"✓ Alarms allowed":"Allow alarms",()->{if(Build.VERSION.SDK_INT>=31){try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}catch(Exception e){toast("Manage alarm access in Android settings.");}}});
+   allow.setEnabled(!granted);allow.setBackground(bg(granted?PALE:BLUE,12));allow.setTextColor(granted?INK:(dark?0xff101b30:Color.WHITE));
+   alarms.addView(allow,new LinearLayout.LayoutParams(-1,dp(52)));
+   add(content,"Optional. Without precise alarms, reminders may arrive later.",12,false);
   }else{
    setupTitle(content,"Build your routine.","Small habits. Every day.");
    for(int i=0;i<2;i++){final int index=i;String key="bpReminder"+i;LinearLayout item=card(content,i==0?"Morning reading":"Evening reading");Switch sw=new Switch(this);sw.setTextColor(INK);sw.setText("Daily reminder");sw.setChecked(prefs.getBoolean(key,false));item.addView(sw);sw.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean(key,on).apply());action(item,"Time · "+prefs.getString("bpTime"+i,i==0?"07:00":"20:00"),()->reminderTime(index));}
    LinearLayout item=card(content,"Medication reminders");Switch med=new Switch(this);med.setText("Follow MyMeds schedule");med.setTextColor(INK);med.setChecked(prefs.getBoolean("medReminders",false));item.addView(med);med.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("medReminders",on).apply());
    add(content,"Change reminders anytime in MyRoutine.",12,false);
   }
-  Button next=button(step==2?"Complete setup":"Continue",()->{if(step<2)moveOnboarding(step+1);else{prefs.edit().putBoolean("initialSetupComplete",true).remove("onboardingStep").apply();tab="Home";syncReminders();show();}});next.setBackground(bg(BLUE,14));next.setTextColor(dark?0xff101b30:Color.WHITE);page.addView(next,new LinearLayout.LayoutParams(-1,dp(52)));
+  Button next=button(step==3?"Complete setup":((step==1&&!notificationsAllowed())||(step==2&&!ReminderReceiver.exact(this)))?"Not now":"Continue",()->{if(step<3)moveOnboarding(step+1);else{prefs.edit().putBoolean("initialSetupComplete",true).remove("onboardingStep").apply();tab="Home";syncReminders();show();}});next.setBackground(bg(BLUE,14));next.setTextColor(dark?0xff101b30:Color.WHITE);page.addView(next,new LinearLayout.LayoutParams(-1,dp(52)));
   if(step>0)action(page,"Back",()->moveOnboarding(step-1));
  }
  @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){super.onRequestPermissionsResult(request,permissions,results);if(request==1301&&unlocked&&!setupComplete())showOnboarding();}
