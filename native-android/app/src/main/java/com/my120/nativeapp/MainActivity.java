@@ -171,20 +171,43 @@ public class MainActivity extends Activity {
   LinearLayout hero=card(body,"My Companion");add(hero,"Pulse is optional. Health tracking works without the mascot.",14,false);
   Switch enabled=new Switch(this);enabled.setText("Show Pulse");enabled.setTextColor(INK);enabled.setChecked(companionEnabled());hero.addView(enabled);enabled.setOnCheckedChangeListener((v,on)->{getPreferences(MODE_PRIVATE).edit().putBoolean("companion",on).apply();show();});
   Switch motion=new Switch(this);motion.setText("Character animations");motion.setTextColor(INK);motion.setChecked(getPreferences(MODE_PRIVATE).getBoolean("companionMotion",true));hero.addView(motion);motion.setOnCheckedChangeListener((v,on)->getPreferences(MODE_PRIVATE).edit().putBoolean("companionMotion",on).apply());
-  add(hero,pulseAssets.available()?"Approved artwork installed · Offline":"Install the approved Pulse animation pack to enable the character.",14,false);if(!pulseAssets.bundled())action(hero,pulseAssets.available()?"Replace Pulse animation pack":"Import Pulse animation pack",()->pickPulsePack());action(hero,"Open MyHero",()->goTo("Hero"));
+  add(hero,pulseAssets.available()?"Approved artwork installed · Offline":"Install the approved Pulse animation pack to enable the character.",14,false);if(!pulseAssets.bundled())action(hero,pulseAssets.available()?"Replace Pulse animation pack":"Import Pulse animation pack",()->pickPulsePack());action(hero,"Open MyHero wardrobe",()->openWardrobe());
   action(card(body,"Security"),"Open MyPrivacy",()->goTo("Privacy"));
  }
  void homePulse(){if(!companionEnabled())return;LinearLayout c=card(body,"");int hour=LocalTime.now().getHour();String greeting=hour<12?"Good morning!":hour<18?"Good afternoon!":"Good evening!";LinearLayout r=horizontal();r.setGravity(Gravity.CENTER_VERTICAL);c.addView(r);LinearLayout words=vertical();r.addView(words,new LinearLayout.LayoutParams(0,-2,1));add(words,greeting,21,true);add(words,"Every heartbeat matters.",14,false);
   if(pulseAssets.available()){PulseAssets.Player player=new PulseAssets.Player(this,pulseAssets,skin(),companionMotion(),true);r.addView(player,new LinearLayout.LayoutParams(dp(125),dp(130)));player.play(pendingPulse);pendingPulse="idle";add(words,"Tap Pulse to interact.",12,false);}else{add(words,"Install the approved animation pack in MySettings.",12,false);}
-  action(words,"MyHero",()->goTo("Hero"));
+  action(words,"Open wardrobe",()->openWardrobe());
  }
- void heroWardrobe(){LinearLayout c=card(body,"MyHero · Wardrobe");int s=previewSkin<0?skin():previewSkin;int mask=unlockedSkins();boolean available=(mask&(1<<s))!=0;
-  if(pulseAssets.available()){PulseAssets.Player player=new PulseAssets.Player(this,pulseAssets,s,companionMotion(),true);c.addView(player,new LinearLayout.LayoutParams(-1,dp(220)));player.play("wave");action(c,"Preview energy effect",()->player.play("power"));}else{add(c,"Approved artwork not installed.",14,false);action(c,"Import Pulse animation pack",()->pickPulsePack());}
-  add(c,PulseAssets.SKINS[s],21,true);add(c,available?"Unlocked":"Unlock at "+PulseAssets.MILESTONES[s]+" consecutive monitoring days",14,false);
-  add(c,"Skin previews use the original animated character with cosmetic colour filters. Bespoke armour and exclusive power animations are not included yet.",12,false);
-  if(available)action(c,s==skin()?"✓ Equipped":"Equip skin",()->{getPreferences(MODE_PRIVATE).edit().putInt("skin",s).apply();show();});
-  LinearLayout collection=card(body,"Skin collection");for(int j=0;j<PulseAssets.SKINS.length;j++){final int k=j;action(collection,((mask&(1<<j))!=0?"✓ ":"🔒 ")+PulseAssets.SKINS[j]+" · "+(j==0?"Default":PulseAssets.MILESTONES[j]+" days"),()->{previewSkin=k;show();});}
-  add(collection,"Best recorded streak: "+bestMonitoringStreak()+" days. Earned skins remain unlocked; BP results never affect rewards.",13,false);
+
+ void openWardrobe(){if(!unlocked){showLocked();return;}previewSkin=skin();goTo("Hero");}
+ void heroWardrobe(){
+  final int mask=unlockedSkins();int selected=previewSkin>=0&&previewSkin<PulseAssets.SKINS.length?previewSkin:skin();
+  LinearLayout heading=card(body,"MyHero · Wardrobe");action(heading,"‹ Back to Home",()->goTo("Home"));
+  add(heading,"Choose any skin to see its animated preview. Earned skins can be equipped permanently.",14,false);
+  LinearLayout preview=card(body,"");LinearLayout collection=card(body,"Skin collection");
+  final Button[] choices=new Button[PulseAssets.SKINS.length];
+  final java.util.function.IntConsumer render=k->{
+   previewSkin=k;preview.removeAllViews();boolean earned=(unlockedSkins()&(1<<k))!=0;boolean equipped=k==skin();
+   add(preview,PulseAssets.SKINS[k],21,true);
+   if(pulseAssets.available()){
+    PulseAssets.Player player=new PulseAssets.Player(this,pulseAssets,k,companionMotion(),true);
+    preview.addView(player,new LinearLayout.LayoutParams(-1,dp(220)));player.play("wave");
+    action(preview,"Preview animation",()->player.play("power"));
+   }else add(preview,"Pulse artwork is unavailable in this installation. Install the latest bundled APK.",14,false);
+   add(preview,equipped?"Currently equipped":earned?"Unlocked · Ready to equip":"Locked · Unlock at "+PulseAssets.MILESTONES[k]+" consecutive monitoring days",14,true);
+   if(earned&&!equipped)action(preview,"Equip "+PulseAssets.SKINS[k],()->{getPreferences(MODE_PRIVATE).edit().putInt("skin",k).apply();toast(PulseAssets.SKINS[k]+" equipped");for(int j=0;j<choices.length;j++)if(choices[j]!=null)choices[j].setText(((unlockedSkins()&(1<<j))!=0?"✓ ":"🔒 ")+PulseAssets.SKINS[j]+(j==k?" · Equipped":" · "+(j==0?"Default":PulseAssets.MILESTONES[j]+" days")));goTo("Hero");});
+   else if(equipped)add(preview,"✓ This skin is active on Home and at launch.",13,false);
+   else add(preview,"You can preview this skin now. Continue your usual monitoring routine to unlock it.",13,false);
+   add(preview,"Animated colour preview. Bespoke armour and exclusive powers are planned.",12,false);
+   for(int j=0;j<choices.length;j++)if(choices[j]!=null){choices[j].setSelected(j==k);GradientDrawable bgd=bg(j==k?PALE:SURFACE,12);bgd.setStroke(dp(j==k?2:1),j==k?BLUE:PALE);choices[j].setBackground(bgd);}
+  };
+  for(int j=0;j<PulseAssets.SKINS.length;j++){
+   final int k=j;boolean earned=(mask&(1<<j))!=0;String label=(earned?"✓ ":"🔒 ")+PulseAssets.SKINS[j]+(j==skin()?" · Equipped":" · "+(j==0?"Default":PulseAssets.MILESTONES[j]+" days"));
+   Button choice=button(label,()->{render.accept(k);toast("Previewing "+PulseAssets.SKINS[k]);scroll.post(()->scroll.smoothScrollTo(0,preview.getTop()));});
+   choice.setContentDescription(label+". Tap to preview");choices[j]=choice;LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.topMargin=dp(6);collection.addView(choice,lp);
+  }
+  add(collection,"Best recorded streak: "+bestMonitoringStreak()+" days. BP results never affect rewards.",13,false);
+  render.accept(selected);
  }
  void home(){LinearLayout c=card(body,"Latest blood pressure");try(Cursor r=q("SELECT * FROM bp ORDER BY at DESC,id DESC LIMIT 1")){if(r.moveToFirst()){c.addView(text(reading(r),38,BLUE,true));int s=r.getInt(2),d=r.getInt(3);add(c,category(s,d)+" • "+r.getString(1),14,false);if(!r.isNull(4))add(c,"Pulse "+r.getInt(4)+" bpm",16,false);if(s>180||d>120)add(c,"If chest pain, breathing difficulty, weakness, vision or speech changes occur, seek emergency care. Otherwise repeat after one minute and contact a clinician promptly if still severely high.",14,true);}else add(c,"No readings recorded",15,false);}action(c,"+ Log reading",()->entry(-1));homePulse();dailyHealthRings();LinearLayout holder=body;if(getResources().getConfiguration().screenWidthDp>=600){LinearLayout row=horizontal();body.addView(row);LinearLayout left=vertical(),right=vertical();LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.rightMargin=dp(6);row.addView(left,lp);row.addView(right,new LinearLayout.LayoutParams(0,-2,1));bpHistory(left);intakeHistory(right);}else{bpHistory(holder);intakeHistory(holder);}}
 
