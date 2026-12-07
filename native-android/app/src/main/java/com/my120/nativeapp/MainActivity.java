@@ -45,7 +45,40 @@ public class MainActivity extends Activity {
  Button button(String s,Runnable r){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setTextColor(INK);b.setTextSize(14);b.setMinHeight(dp(48));b.setBackground(bg(PALE,12));b.setPadding(dp(8),dp(5),dp(8),dp(5));b.setOnClickListener(v->r.run());return b;}
  void action(LinearLayout l,String s,Runnable r){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(6);l.addView(button(s,r),p);}
  LinearLayout card(LinearLayout l,String title){LinearLayout c=vertical();c.setBackground(bg(Color.WHITE,18));c.setPadding(dp(16),dp(13),dp(16),dp(13));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(12);l.addView(c,p);if(!title.isEmpty())add(c,title,19,true);return c;}
- void show(){root=vertical();root.setBackgroundColor(BG);root.setPadding(dp(10),dp(8),dp(10),dp(6));setContentView(root);root.addView(text("My120  ·  Know your numbers.",22,BLUE,true));root.addView(text("Native alpha • fictional test data only",12,INK,false));scroll=new ScrollView(this);scroll.setFillViewport(true);body=vertical();body.setPadding(0,dp(8),0,dp(8));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));nav=horizontal();for(String name:tabs){Button b=button(name,()->{tab=name;allBP=false;allMeds=false;show();});b.setTextSize(10);b.setPadding(0,dp(4),0,dp(4));if(name.equals(tab)){b.setBackground(bg(BLUE,10));b.setTextColor(Color.WHITE);}nav.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));}root.addView(nav);switch(tab){case "Meds":meds();break;case "Routine":routine();break;case "Insights":insights();break;case "Streak":streak();break;case "Reports":reports();break;default:home();}}
+ void show(){root=vertical();root.setBackgroundColor(BG);root.setPadding(dp(10),dp(8),dp(10),dp(6));setContentView(root);root.addView(text("My120  ·  Know your numbers.",22,BLUE,true));root.addView(text("Native alpha • fictional test data only",12,INK,false));scroll=new ScrollView(this);scroll.setFillViewport(true);body=vertical();body.setPadding(0,dp(8),0,dp(8));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));buildNavigation();switch(tab){case "Meds":meds();break;case "Routine":routine();break;case "Insights":insights();break;case "Streak":streak();break;case "Reports":reports();break;default:home();}}
+
+ void goTo(String name){tab=name;allBP=false;allMeds=false;show();}
+ void quickLog(){new AlertDialog.Builder(this).setTitle("What would you like to log?").setItems(new String[]{"Blood pressure reading","Medication intake"},(d,which)->{if(which==0)entry(-1);else goTo("Routine");}).setNegativeButton("Cancel",null).show();}
+ void moreMenu(){new AlertDialog.Builder(this).setTitle("More").setItems(new String[]{"MyRoutine","MyStreak","MyReports"},(d,which)->goTo(new String[]{"Routine","Streak","Reports"}[which])).setNegativeButton("Cancel",null).show();}
+ void buildNavigation(){
+  nav=horizontal();nav.setGravity(Gravity.CENTER_VERTICAL);nav.setBackground(bg(Color.WHITE,22));nav.setPadding(dp(4),dp(5),dp(4),dp(5));nav.setElevation(dp(5));
+  String[] labels={"Home","Meds","Log","Insights","More"};
+  for(String name:labels){
+   boolean central=name.equals("Log"),selected=name.equals(tab)||(name.equals("More")&&(tab.equals("Routine")||tab.equals("Streak")||tab.equals("Reports")));
+   LinearLayout item=vertical();item.setGravity(Gravity.CENTER);item.setPadding(dp(2),dp(4),dp(2),dp(4));
+   if(selected)item.setBackground(bg(BG,15));
+   NavIcon icon=new NavIcon(name,selected);item.addView(icon,new LinearLayout.LayoutParams(dp(central?46:28),dp(central?46:28)));
+   TextView label=text(name,11,selected||central?BLUE:0xff536782,true);label.setGravity(Gravity.CENTER);label.setPadding(0,dp(2),0,0);item.addView(label,new LinearLayout.LayoutParams(-1,-2));
+   item.setContentDescription(central?"Log blood pressure or medication intake":name);item.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);item.setFocusable(true);item.setClickable(true);item.setSelected(selected);
+   item.setOnClickListener(v->{if(central)quickLog();else if(name.equals("More"))moreMenu();else goTo(name);});
+   nav.addView(item,new LinearLayout.LayoutParams(0,dp(75),1));
+  }
+  root.addView(nav,new LinearLayout.LayoutParams(-1,-2));
+ }
+ class NavIcon extends View{
+  final String name;final boolean selected;final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+  NavIcon(String n,boolean s){super(MainActivity.this);name=n;selected=s;setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);}
+  void line(Canvas c,float a,float b,float d,float e){c.drawLine(a,b,d,e,p);}
+  @Override protected void onDraw(Canvas c){super.onDraw(c);c.save();c.scale(getWidth()/48f,getHeight()/48f);p.setColor(selected?BLUE:0xff536782);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+   switch(name){
+    case "Log":p.setStyle(Paint.Style.FILL);p.setColor(BLUE);c.drawCircle(24,24,23,p);p.setColor(Color.WHITE);p.setStrokeWidth(3.3f);line(c,14,24,34,24);line(c,24,14,24,34);break;
+    case "Home":Path h=new Path();h.moveTo(6,23);h.lineTo(24,8);h.lineTo(42,23);h.moveTo(12,20);h.lineTo(12,40);h.lineTo(36,40);h.lineTo(36,20);h.moveTo(20,40);h.lineTo(20,29);h.lineTo(28,29);h.lineTo(28,40);c.drawPath(h,p);break;
+    case "Meds":c.save();c.rotate(-45,24,24);c.drawRoundRect(15,5,33,43,9,9,p);line(c,15,24,33,24);c.restore();break;
+    case "Insights":line(c,8,8,8,40);line(c,8,40,41,40);line(c,13,30,23,20);line(c,23,20,30,25);line(c,30,25,41,10);break;
+    default:line(c,9,13,39,13);line(c,9,24,39,24);line(c,9,35,39,35);
+   }c.restore();
+  }
+ }
  Cursor q(String sql,String... args){return db.rawQuery(sql,args);}
  String category(int s,int d){if(s>180||d>120)return "Severely high";if(s>=140||d>=90)return "Hypertensive Stage 2";if(s>=130||d>=80)return "Hypertensive Stage 1";if(s<90||d<60)return "Low component";if(s>=120)return "Elevated";return "Normal";}
  String reading(Cursor c){return c.getInt(2)+"/"+c.getInt(3)+" mmHg";}
