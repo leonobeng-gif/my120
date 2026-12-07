@@ -197,12 +197,19 @@ public class MainActivity extends Activity {
    name.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){saveSetupName(name);}public void afterTextChanged(android.text.Editable e){}});
    add(profile,"Change or remove your name anytime.",12,false);page.requestFocus();
   }else if(step==1){
-   setupTitle(content,personal("Stay on track")+".","Set up private routine reminders.");
-   LinearLayout n=card(content,"Notifications");add(n,"Reading and medication reminders.",14,false);add(n,notificationsAllowed()?"Allowed":"Not allowed · Optional",13,true);
-   action(n,notificationsAllowed()?"Manage notifications":"Allow notifications",()->{if(notificationsAllowed())startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE,getPackageName()));else askNotifications();});
-   LinearLayout alarms=card(content,"Precise alarms");add(alarms,"Reminders closer to your chosen time.",14,false);add(alarms,ReminderReceiver.exact(this)?"Available":"Approximate reminders · Optional",13,true);
-   if(Build.VERSION.SDK_INT>=31&&!ReminderReceiver.exact(this))action(alarms,"Allow precise alarms",()->{try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}catch(Exception e){toast("Manage alarm access in Android settings.");}});
-   add(content,"Both permissions are optional.",12,false);
+   setupTitle(content,"App Permissions","Stay connected to your health routine.");
+   LinearLayout n=card(content,"Notifications");add(n,"Receive daily health reminders.",14,false);
+   boolean notificationGranted=notificationsAllowed();
+   Button allowNotifications=button(notificationGranted?"✓ Allowed":"Allow notifications",()->askNotifications());
+   allowNotifications.setEnabled(!notificationGranted);
+   allowNotifications.setBackground(bg(notificationGranted?PALE:BLUE,12));allowNotifications.setTextColor(notificationGranted?INK:(dark?0xff101b30:Color.WHITE));
+   n.addView(allowNotifications,new LinearLayout.LayoutParams(-1,dp(48)));
+   LinearLayout alarms=card(content,"Alarms");add(alarms,"Enable precise reminder scheduling.",14,false);
+   boolean alarmGranted=ReminderReceiver.exact(this);
+   Button allowAlarms=button(alarmGranted?"✓ Allowed":"Allow alarms",()->{if(Build.VERSION.SDK_INT>=31){try{startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:"+getPackageName())));}catch(Exception e){toast("Manage alarm access in Android settings.");}}});
+   allowAlarms.setEnabled(!alarmGranted);allowAlarms.setBackground(bg(alarmGranted?PALE:BLUE,12));allowAlarms.setTextColor(alarmGranted?INK:(dark?0xff101b30:Color.WHITE));
+   alarms.addView(allowAlarms,new LinearLayout.LayoutParams(-1,dp(48)));
+   add(content,"You can grant permissions later.",12,false);
   }else{
    setupTitle(content,"Build your routine.","Small habits. Every day.");
    for(int i=0;i<2;i++){final int index=i;String key="bpReminder"+i;LinearLayout item=card(content,i==0?"Morning reading":"Evening reading");Switch sw=new Switch(this);sw.setTextColor(INK);sw.setText("Daily reminder");sw.setChecked(prefs.getBoolean(key,false));item.addView(sw);sw.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean(key,on).apply());action(item,"Time · "+prefs.getString("bpTime"+i,i==0?"07:00":"20:00"),()->reminderTime(index));}
