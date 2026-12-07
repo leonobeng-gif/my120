@@ -11,7 +11,7 @@ public class MainActivity extends Activity {
  void acceptReminderIntent(Intent i){if(i==null)return;String destination=i.getStringExtra("reminderTab");if("BP".equals(destination))tab="Home";else if("Routine".equals(destination))tab="Routine";i.removeExtra("reminderTab");}
  @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);acceptReminderIntent(i);lockNow();}
  @Override public void onSaveInstanceState(Bundle b){b.putString("tab",tab);super.onSaveInstanceState(b);}
- @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);applyAppearance();if(!splashActive)show();}
+ @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);applyAppearance();if(!splashActive&&!unlockTransition)show();}
  @Override protected void onDestroy(){splashHandler.removeCallbacksAndMessages(null);if(authCancel!=null)authCancel.cancel();credentialAction=null;closeDialogs();super.onDestroy();}
 
 
@@ -22,18 +22,26 @@ public class MainActivity extends Activity {
  void track(Dialog d){openDialogs.add(d);d.setOnDismissListener(x->openDialogs.remove(d));}
  void closeDialogs(){for(Dialog d:new ArrayList<>(openDialogs))d.dismiss();openDialogs.clear();}
  long lockDelay(){return getPreferences(MODE_PRIVATE).getLong("lockDelay",0);}
- @Override protected void onStop(){super.onStop();stoppedAt=SystemClock.elapsedRealtime();if(!authBusy&&lockDelay()==0)lockNow();}
- @Override protected void onResume(){super.onResume();if(!authBusy&&stoppedAt>=0&&SystemClock.elapsedRealtime()-stoppedAt>=lockDelay())lockNow();stoppedAt=-1;if(unlocked){syncReminders();if(!setupComplete()&&!splashActive)showOnboarding();}}
- void lockNow(){unlocked=false;closeDialogs();if(onboardingWelcome){onboardingWelcome=false;splashActive=false;splashHandler.removeCallbacksAndMessages(null);}if(!splashActive&&!isFinishing()&&!isDestroyed())showLocked();}
+ @Override protected void onStop(){super.onStop();foreground=false;if(!authBusy)autoUnlockAttempted=false;stoppedAt=SystemClock.elapsedRealtime();if(!authBusy&&lockDelay()==0)lockNow();}
+ @Override protected void onResume(){super.onResume();foreground=true;if(!authBusy&&stoppedAt>=0&&SystemClock.elapsedRealtime()-stoppedAt>=lockDelay())lockNow();stoppedAt=-1;if(unlocked){syncReminders();if(!setupComplete()&&!splashActive&&!unlockTransition)showOnboarding();}else maybeAutoUnlock();}
+ void lockNow(){unlocked=false;unlockTransition=false;closeDialogs();if(onboardingWelcome){onboardingWelcome=false;splashActive=false;splashHandler.removeCallbacksAndMessages(null);}if(!splashActive&&!isFinishing()&&!isDestroyed())showLocked();}
  boolean deviceSecure(){KeyguardManager km=getSystemService(KeyguardManager.class);return km!=null&&km.isDeviceSecure();}
+
+ private boolean autoUnlockAttempted=false,unlockTransition=false;
+ private boolean foreground=false;
+ void requestUnlock(){if(!unlocked&&!authBusy&&deviceSecure()&&foreground&&!splashActive){autoUnlockAttempted=true;authenticate("Unlock My120 Hub",()->{unlocked=true;syncReminders();playUnlockTransition();});}}
+ void maybeAutoUnlock(){if(!autoUnlockAttempted&&!unlocked&&!authBusy&&foreground&&!splashActive&&deviceSecure()){autoUnlockAttempted=true;getWindow().getDecorView().post(()->{if(foreground&&!unlocked&&!authBusy&&!splashActive)requestUnlock();});}}
  void showLocked(){applyAppearance();
   LinearLayout page=vertical();page.setGravity(Gravity.CENTER);page.setPadding(dp(28),dp(24),dp(28),dp(24));page.setBackgroundColor(BG);setContentView(page);
-  TextView title=text("My120 Hub",36,BLUE,true);title.setGravity(Gravity.CENTER);page.addView(title);
-  TextView tag=text("Know your numbers.",16,INK,false);tag.setGravity(Gravity.CENTER);page.addView(tag);
-  LinearLayout box=card(page,"Your health records are locked");add(box,"Unlock using your device's secure authentication.",15,false);
-  action(box,"Unlock My120 Hub",()->authenticate("Unlock My120 Hub",()->{unlocked=true;syncReminders();show();}));
-  if(!deviceSecure()){add(box,"Set a device PIN, password or pattern in Android security settings first.",14,true);action(box,"Open device security settings",()->startActivity(new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)));}
+  TextView mark=text("♡",72,BLUE,true);mark.setGravity(Gravity.CENTER);page.addView(mark);
+  TextView title=text("My120 Hub",34,BLUE,true);title.setGravity(Gravity.CENTER);page.addView(title);
+  TextView tag=text("Know your numbers.",15,MUTED,false);tag.setGravity(Gravity.CENTER);page.addView(tag);
+  TextView locked=text("Locked",19,INK,true);locked.setGravity(Gravity.CENTER);page.addView(locked);
+  Button unlock=button("Unlock",()->requestUnlock());unlock.setBackground(bg(BLUE,16));unlock.setTextColor(dark?0xff101b30:Color.WHITE);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(210),dp(52));lp.topMargin=dp(22);lp.gravity=Gravity.CENTER;page.addView(unlock,lp);
+  if(!deviceSecure()){TextView msg=text("Set a secure device lock first.",14,INK,false);msg.setGravity(Gravity.CENTER);page.addView(msg);Button settings=button("Device security",()->startActivity(new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)));page.addView(settings,new LinearLayout.LayoutParams(dp(210),dp(48)));}
+  maybeAutoUnlock();
  }
+ void playUnlockTransition(){if(!unlocked||!foreground){lockNow();return;}if(!android.animation.ValueAnimator.areAnimatorsEnabled()){show();return;}unlockTransition=true;LinearLayout page=vertical();page.setGravity(Gravity.CENTER);page.setBackgroundColor(BG);setContentView(page);TextView tick=text("✓",72,BLUE,true);tick.setGravity(Gravity.CENTER);tick.setAlpha(0f);tick.setScaleX(.72f);tick.setScaleY(.72f);page.addView(tick);TextView label=text("Unlocked",20,INK,true);label.setGravity(Gravity.CENTER);label.setAlpha(0f);page.addView(label);tick.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).start();label.animate().alpha(1f).setDuration(220).start();page.postDelayed(()->{if(unlockTransition){unlockTransition=false;if(unlocked&&foreground)show();else lockNow();}},550);}
  void authenticate(String title,Runnable success){
   if(authBusy)return;
   if(!deviceSecure()){toast("Set a secure device screen lock first.");return;}
@@ -41,7 +49,7 @@ public class MainActivity extends Activity {
   if(Build.VERSION.SDK_INT>=30){
    try{
     authCancel=new android.os.CancellationSignal();
-    android.hardware.biometrics.BiometricPrompt prompt=new android.hardware.biometrics.BiometricPrompt.Builder(this).setTitle(title).setSubtitle("Confirm your identity to protect your health records").setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG|android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL).build();
+    android.hardware.biometrics.BiometricPrompt prompt=new android.hardware.biometrics.BiometricPrompt.Builder(this).setTitle(title).setSubtitle("Verify your identity").setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG|android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL).build();
     prompt.authenticate(authCancel,getMainExecutor(),new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback(){
      @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result){authBusy=false;authCancel=null;if(!isFinishing()&&!isDestroyed()){stoppedAt=-1;success.run();}}
      @Override public void onAuthenticationError(int code,CharSequence message){authBusy=false;authCancel=null;if(!isFinishing()&&!isDestroyed()){if(stoppedAt>=0&&SystemClock.elapsedRealtime()-stoppedAt>=lockDelay())lockNow();toast("Authentication not completed.");}}
@@ -57,7 +65,7 @@ public class MainActivity extends Activity {
   LinearLayout c=card(body,"MyPrivacy");add(c,"Device security · Offline mode",16,true);add(c,"Device authentication is required when opening My120 and before sharing reports. Screenshot protection is enabled.",14,false);
   add(c,"Automatic lock after leaving the app",16,true);long delay=lockDelay();String[] labels={"Immediately","1 minute","5 minutes","15 minutes"};long[] times={0,60000,300000,900000};
   for(int i=0;i<times.length;i++){final long choice=times[i];action(c,(delay==choice?"✓ ":"")+labels[i],()->authenticate("Confirm security settings",()->{getPreferences(MODE_PRIVATE).edit().putLong("lockDelay",choice).apply();show();}));}
-  action(c,"Lock My120 now",()->lockNow());add(c,"Account login, encrypted database and cloud sync are not yet implemented. Shared reports are not password-encrypted.",12,false);
+  action(c,"Lock My120 now",()->{autoUnlockAttempted=true;lockNow();});add(c,"Account login, encrypted database and cloud sync are not yet implemented. Shared reports are not password-encrypted.",12,false);
  }
 
  private static final long AWAKENING_MS=3000L;
@@ -122,7 +130,7 @@ public class MainActivity extends Activity {
  Button button(String s,Runnable r){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setTextColor(INK);b.setTextSize(14);b.setMinHeight(dp(48));b.setBackground(bg(PALE,12));b.setPadding(dp(8),dp(5),dp(8),dp(5));b.setOnClickListener(v->r.run());return b;}
  void action(LinearLayout l,String s,Runnable r){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(6);l.addView(button(s,r),p);}
  LinearLayout card(LinearLayout l,String title){LinearLayout c=vertical();c.setBackground(bg(SURFACE,18));c.setPadding(dp(16),dp(13),dp(16),dp(13));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(12);l.addView(c,p);if(!title.isEmpty())add(c,title,19,true);return c;}
- void show(){applyAppearance();if(splashActive)return;if(!unlocked){showLocked();return;}if(!setupComplete()){showOnboarding();return;}if(getPreferences(MODE_PRIVATE).getBoolean("welcomePending",false)){launchWelcome();return;}updateHeroUnlocks();root=vertical();root.setBackgroundColor(BG);root.setPadding(dp(10),dp(8),dp(10),dp(6));setContentView(root);root.addView(text("My120 Hub  ·  Know your numbers.",22,BLUE,true));root.addView(text("Alpha 0.6.1 • fictional test data only",12,INK,false));scroll=new ScrollView(this);scroll.setFillViewport(true);body=vertical();body.setPadding(0,dp(8),0,dp(8));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));buildNavigation();switch(tab){case "Meds":meds();break;case "Routine":routine();break;case "Insights":insights();break;case "Streak":streak();break;case "Reports":reports();break;case "Privacy":privacy();break;case "Settings":settings();break;case "Hero":heroWardrobe();break;default:home();}}
+ void show(){applyAppearance();if(splashActive||unlockTransition)return;if(!unlocked){showLocked();return;}if(!setupComplete()){showOnboarding();return;}if(getPreferences(MODE_PRIVATE).getBoolean("welcomePending",false)){launchWelcome();return;}updateHeroUnlocks();root=vertical();root.setBackgroundColor(BG);root.setPadding(dp(10),dp(8),dp(10),dp(6));setContentView(root);root.addView(text("My120 Hub  ·  Know your numbers.",22,BLUE,true));root.addView(text("Alpha 0.6.1 • fictional test data only",12,INK,false));scroll=new ScrollView(this);scroll.setFillViewport(true);body=vertical();body.setPadding(0,dp(8),0,dp(8));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));buildNavigation();switch(tab){case "Meds":meds();break;case "Routine":routine();break;case "Insights":insights();break;case "Streak":streak();break;case "Reports":reports();break;case "Privacy":privacy();break;case "Settings":settings();break;case "Hero":heroWardrobe();break;default:home();}}
 
  void goTo(String name){if(name.equals("Hero"))previewSkin=-1;if(name.equals("Home")&&pendingPulse.equals("idle"))pendingPulse="wave";tab=name;allBP=false;allMeds=false;show();}
  void quickLog(){new TrackedBuilder().setTitle("What would you like to log?").setItems(new String[]{"Blood pressure reading","Medication intake"},(d,which)->{if(which==0)entry(-1);else goTo("Routine");}).setNegativeButton("Cancel",null).show();}
