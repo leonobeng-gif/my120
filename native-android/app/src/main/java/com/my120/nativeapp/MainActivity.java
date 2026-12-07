@@ -3,12 +3,40 @@ import android.app.*;import android.os.*;import android.content.*;import android
 
 public class MainActivity extends Activity {
  static final int BLUE=0xff4276d9,INK=0xff26354d,BG=0xfff5f8ff,PALE=0xffdce8fc,GREEN=0xff27855f,ORANGE=0xffa75b25;
- SQLiteDatabase db; LinearLayout root,body,nav; ScrollView scroll; String tab="Home"; int period=30; boolean allBP=false,allMeds=false; final String[] tabs={"Home","Meds","Routine","Insights","Streak","Reports"};
+ SQLiteDatabase db; LinearLayout root,body,nav; ScrollView scroll; String tab="Home"; int period=30; boolean allBP=false,allMeds=false; private boolean splashActive=false; private final Handler splashHandler=new Handler(Looper.getMainLooper()); final String[] tabs={"Home","Meds","Routine","Insights","Streak","Reports"};
  int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
  String today(){return LocalDate.now().toString();} String now(){return LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));}
- @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);db=new SQLiteOpenHelper(this,"my120-local.db",null,1){public void onCreate(SQLiteDatabase d){d.execSQL("CREATE TABLE bp(id INTEGER PRIMARY KEY,at TEXT NOT NULL,sys INTEGER NOT NULL,dia INTEGER NOT NULL,pulse INTEGER,notes TEXT)");d.execSQL("CREATE TABLE med(id INTEGER PRIMARY KEY,name TEXT NOT NULL,dose TEXT NOT NULL,qty REAL NOT NULL,stock REAL NOT NULL,capacity REAL NOT NULL,time TEXT NOT NULL)");d.execSQL("CREATE TABLE intake(id INTEGER PRIMARY KEY,med INTEGER NOT NULL,name TEXT,dose TEXT,qty REAL,day TEXT,scheduled TEXT,at TEXT,status TEXT,UNIQUE(med,day,scheduled))");}public void onUpgrade(SQLiteDatabase d,int o,int n){}}.getWritableDatabase();if(b!=null)tab=b.getString("tab","Home");show();}
+ @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);db=new SQLiteOpenHelper(this,"my120-local.db",null,1){public void onCreate(SQLiteDatabase d){d.execSQL("CREATE TABLE bp(id INTEGER PRIMARY KEY,at TEXT NOT NULL,sys INTEGER NOT NULL,dia INTEGER NOT NULL,pulse INTEGER,notes TEXT)");d.execSQL("CREATE TABLE med(id INTEGER PRIMARY KEY,name TEXT NOT NULL,dose TEXT NOT NULL,qty REAL NOT NULL,stock REAL NOT NULL,capacity REAL NOT NULL,time TEXT NOT NULL)");d.execSQL("CREATE TABLE intake(id INTEGER PRIMARY KEY,med INTEGER NOT NULL,name TEXT,dose TEXT,qty REAL,day TEXT,scheduled TEXT,at TEXT,status TEXT,UNIQUE(med,day,scheduled))");}public void onUpgrade(SQLiteDatabase d,int o,int n){}}.getWritableDatabase();if(b!=null){tab=b.getString("tab","Home");show();}else launchSplash();}
  @Override public void onSaveInstanceState(Bundle b){b.putString("tab",tab);super.onSaveInstanceState(b);}
- @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);show();}
+ @Override public void onConfigurationChanged(Configuration c){super.onConfigurationChanged(c);if(!splashActive)show();}
+ @Override protected void onDestroy(){splashHandler.removeCallbacksAndMessages(null);super.onDestroy();}
+
+ void launchSplash(){
+  if(!android.animation.ValueAnimator.areAnimatorsEnabled()){show();return;}
+  splashActive=true;
+  PulseSplash screen=new PulseSplash();
+  screen.setContentDescription("My120. Know your numbers. Opening application.");
+  setContentView(screen);
+  splashHandler.postDelayed(()->{if(isFinishing()||isDestroyed())return;splashActive=false;show();},1500);
+ }
+ class PulseSplash extends View{
+  final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+  final long started=SystemClock.uptimeMillis();
+  PulseSplash(){super(MainActivity.this);setBackgroundColor(BG);}
+  void circle(Canvas c,float x,float y,float radius,int color,int alpha){p.setStyle(Paint.Style.FILL);p.setColor(color);p.setAlpha(alpha);c.drawCircle(x,y,radius,p);p.setAlpha(255);}
+  @Override protected void onDraw(Canvas c){
+   super.onDraw(c);float w=getWidth(),h=getHeight(),cx=w/2f,cy=h*.40f,unit=Math.min(dp(1),Math.min(w/320f,h/500f));float t=Math.min(1f,(SystemClock.uptimeMillis()-started)/1500f);
+   for(int i=0;i<3;i++){float phase=(t*1.1f+i/3f)%1f;circle(c,cx,cy,(32+phase*58)*unit,BLUE,(int)(37*(1-phase)));}
+   circle(c,cx,cy,31*unit,BLUE,255);
+   p.setColor(Color.WHITE);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.7f*unit);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
+   Path ecg=new Path();ecg.moveTo(cx-20*unit,cy);ecg.lineTo(cx-10*unit,cy);ecg.lineTo(cx-4*unit,cy-13*unit);ecg.lineTo(cx+4*unit,cy+13*unit);ecg.lineTo(cx+10*unit,cy);ecg.lineTo(cx+20*unit,cy);c.drawPath(ecg,p);
+   p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(44*unit);p.setTextAlign(Paint.Align.LEFT);float left=cx-(p.measureText("My")+p.measureText("120"))/2f;
+   int a=(int)(255*Math.min(1f,t*3f+.25f));p.setColor(INK);p.setAlpha(a);c.drawText("My",left,cy+127*unit,p);float off=p.measureText("My");p.setColor(BLUE);p.setAlpha(a);c.drawText("120",left+off,cy+127*unit,p);
+   p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(14*unit);p.setTextAlign(Paint.Align.CENTER);p.setColor(0xff536782);p.setAlpha(a);c.drawText("Know your numbers.",cx,cy+151*unit,p);p.setAlpha(255);
+   if(t<1&&splashActive)postInvalidateOnAnimation();
+  }
+ }
+
  LinearLayout vertical(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.VERTICAL);return l;}
  LinearLayout horizontal(){LinearLayout l=new LinearLayout(this);l.setOrientation(LinearLayout.HORIZONTAL);return l;}
  GradientDrawable bg(int color,int rad){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(rad));return d;}
