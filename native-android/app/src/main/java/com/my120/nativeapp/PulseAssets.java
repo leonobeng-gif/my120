@@ -22,12 +22,13 @@ final class PulseAssets {
  final File directory;
  final LruCache<String,Bitmap> cache=new LruCache<String,Bitmap>(20*1024*1024){@Override protected int sizeOf(String k,Bitmap b){return b.getByteCount();}};
  PulseAssets(Context c){context=c;directory=new File(c.getFilesDir(),"pulse-assets");}
- boolean available(){for(String action:ACTIONS){if(!new File(directory,action+".webp").isFile())return false;}return true;}
+ boolean bundled(){try{Set<String> names=new HashSet<>(Arrays.asList(context.getAssets().list("pulse")));for(String action:ACTIONS)if(!names.contains(action+".webp"))return false;return true;}catch(Exception e){return false;}}
+ boolean available(){if(bundled())return true;for(String action:ACTIONS){if(!new File(directory,action+".webp").isFile())return false;}return true;}
  Bitmap sheet(String action){
   if(!Arrays.asList(ACTIONS).contains(action))return null;
   Bitmap b=cache.get(action);if(b!=null)return b;
-  File f=new File(directory,action+".webp");if(!f.isFile())return null;
-  b=BitmapFactory.decodeFile(f.getAbsolutePath());if(b!=null&&b.getWidth()==1024&&b.getHeight()==(frames(action)+3)/4*256){cache.put(action,b);return b;}return null;
+  File f=new File(directory,action+".webp");
+  if(bundled()){try(InputStream in=context.getAssets().open("pulse/"+action+".webp")){b=BitmapFactory.decodeStream(in);}catch(IOException e){return null;}}else if(f.isFile()){b=BitmapFactory.decodeFile(f.getAbsolutePath());}else return null;if(b!=null&&b.getWidth()==1024&&b.getHeight()==(frames(action)+3)/4*256){cache.put(action,b);return b;}return null;
  }
  static void remove(File f){File[] fs=f.listFiles();if(fs!=null)for(File child:fs)remove(child);f.delete();}
  void importPack(Uri uri)throws IOException{
