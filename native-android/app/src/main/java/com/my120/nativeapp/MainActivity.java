@@ -24,7 +24,7 @@ public class MainActivity extends Activity {
  long lockDelay(){return getPreferences(MODE_PRIVATE).getLong("lockDelay",0);}
  @Override protected void onStop(){super.onStop();stoppedAt=SystemClock.elapsedRealtime();if(!authBusy&&lockDelay()==0)lockNow();}
  @Override protected void onResume(){super.onResume();if(!authBusy&&stoppedAt>=0&&SystemClock.elapsedRealtime()-stoppedAt>=lockDelay())lockNow();stoppedAt=-1;if(unlocked){syncReminders();if(!setupComplete()&&!splashActive)showOnboarding();}}
- void lockNow(){unlocked=false;closeDialogs();if(!splashActive&&!isFinishing()&&!isDestroyed())showLocked();}
+ void lockNow(){unlocked=false;closeDialogs();if(onboardingWelcome){onboardingWelcome=false;splashActive=false;splashHandler.removeCallbacksAndMessages(null);}if(!splashActive&&!isFinishing()&&!isDestroyed())showLocked();}
  boolean deviceSecure(){KeyguardManager km=getSystemService(KeyguardManager.class);return km!=null&&km.isDeviceSecure();}
  void showLocked(){applyAppearance();
   LinearLayout page=vertical();page.setGravity(Gravity.CENTER);page.setPadding(dp(28),dp(24),dp(28),dp(24));page.setBackgroundColor(BG);setContentView(page);
@@ -61,11 +61,13 @@ public class MainActivity extends Activity {
  }
 
  private static final long AWAKENING_MS=3000L;
+ private boolean onboardingWelcome=false;
  void finishAwakening(){
   if(!splashActive||isFinishing()||isDestroyed())return;
-  splashActive=false;splashHandler.removeCallbacksAndMessages(null);show();
+  if(onboardingWelcome&&unlocked)getPreferences(MODE_PRIVATE).edit().remove("welcomePending").apply();onboardingWelcome=false;splashActive=false;splashHandler.removeCallbacksAndMessages(null);show();
  }
- void launchSplash(){applyAppearance();
+ void launchWelcome(){applyAppearance();onboardingWelcome=true;splashActive=true;boolean motion=android.animation.ValueAnimator.areAnimatorsEnabled()&&companionMotion();if(motion){PulseSplash screen=new PulseSplash();screen.setContentDescription("Welcome to My120 Hub. Setup complete. Tap to continue.");screen.setOnClickListener(v->finishAwakening());screen.setFocusable(true);setContentView(screen);}else{LinearLayout panel=vertical();panel.setGravity(Gravity.CENTER);panel.setBackgroundColor(BG);panel.setPadding(dp(24),dp(24),dp(24),dp(24));TextView title=text("My120 Hub",32,BLUE,true);title.setGravity(Gravity.CENTER);panel.addView(title);TextView welcome=text(personal("Welcome"),24,INK,true);welcome.setGravity(Gravity.CENTER);panel.addView(welcome);TextView message=text("Setup complete. Know your numbers.",15,MUTED,false);message.setGravity(Gravity.CENTER);panel.addView(message);action(panel,"Continue",()->finishAwakening());setContentView(panel);}splashHandler.postDelayed(()->finishAwakening(),AWAKENING_MS);}
+ void launchSplash(){applyAppearance();onboardingWelcome=false;
   if(!android.animation.ValueAnimator.areAnimatorsEnabled()){show();return;}
   splashActive=true;PulseSplash screen=new PulseSplash();
   screen.setContentDescription("My120 Hub. Know your numbers. Tap to skip introduction.");
@@ -106,7 +108,7 @@ public class MainActivity extends Activity {
    }
    p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.create("sans-serif-medium",Typeface.BOLD));p.setTextSize(36*unit);p.setTextAlign(Paint.Align.LEFT);float left=cx-(p.measureText("My")+p.measureText("120 Hub"))/2f;
    int a=(int)(255*smooth(elapsed/650f)*outgoing);p.setColor(INK);p.setAlpha(a);c.drawText("My",left,cy+127*unit,p);float off=p.measureText("My");p.setColor(BLUE);p.setAlpha(a);c.drawText("120 Hub",left+off,cy+127*unit,p);
-   p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(14*unit);p.setTextAlign(Paint.Align.CENTER);p.setColor(MUTED);p.setAlpha(a);c.drawText("Know your numbers.",cx,cy+151*unit,p);
+   p.setTypeface(Typeface.create("sans-serif",Typeface.NORMAL));p.setTextSize(14*unit);p.setTextAlign(Paint.Align.CENTER);p.setColor(MUTED);p.setAlpha(a);c.drawText(onboardingWelcome&&unlocked?"Setup complete. Know your numbers.":"Know your numbers.",cx,cy+151*unit,p);if(onboardingWelcome&&unlocked){p.setTextSize(18*unit);p.setColor(INK);p.setAlpha(a);String greeting=personal("Welcome");while(p.measureText(greeting)>w-dp(32)&&p.getTextSize()>9*unit)p.setTextSize(p.getTextSize()-unit);c.drawText(greeting,cx,cy+179*unit,p);}
    p.setTextSize(11*unit);p.setAlpha((int)(160*smooth((elapsed-500)/500f)*outgoing));c.drawText("Tap to skip",cx,h-dp(30),p);p.setAlpha(255);
    if(elapsed<AWAKENING_MS&&splashActive&&isShown())postInvalidateOnAnimation();
   }
@@ -120,7 +122,7 @@ public class MainActivity extends Activity {
  Button button(String s,Runnable r){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setTextColor(INK);b.setTextSize(14);b.setMinHeight(dp(48));b.setBackground(bg(PALE,12));b.setPadding(dp(8),dp(5),dp(8),dp(5));b.setOnClickListener(v->r.run());return b;}
  void action(LinearLayout l,String s,Runnable r){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.topMargin=dp(6);l.addView(button(s,r),p);}
  LinearLayout card(LinearLayout l,String title){LinearLayout c=vertical();c.setBackground(bg(SURFACE,18));c.setPadding(dp(16),dp(13),dp(16),dp(13));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(12);l.addView(c,p);if(!title.isEmpty())add(c,title,19,true);return c;}
- void show(){applyAppearance();if(!unlocked){showLocked();return;}if(!setupComplete()){showOnboarding();return;}updateHeroUnlocks();root=vertical();root.setBackgroundColor(BG);root.setPadding(dp(10),dp(8),dp(10),dp(6));setContentView(root);root.addView(text("My120 Hub  ·  Know your numbers.",22,BLUE,true));root.addView(text("Alpha 0.6.1 • fictional test data only",12,INK,false));scroll=new ScrollView(this);scroll.setFillViewport(true);body=vertical();body.setPadding(0,dp(8),0,dp(8));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));buildNavigation();switch(tab){case "Meds":meds();break;case "Routine":routine();break;case "Insights":insights();break;case "Streak":streak();break;case "Reports":reports();break;case "Privacy":privacy();break;case "Settings":settings();break;case "Hero":heroWardrobe();break;default:home();}}
+ void show(){applyAppearance();if(splashActive)return;if(!unlocked){showLocked();return;}if(!setupComplete()){showOnboarding();return;}if(getPreferences(MODE_PRIVATE).getBoolean("welcomePending",false)){launchWelcome();return;}updateHeroUnlocks();root=vertical();root.setBackgroundColor(BG);root.setPadding(dp(10),dp(8),dp(10),dp(6));setContentView(root);root.addView(text("My120 Hub  ·  Know your numbers.",22,BLUE,true));root.addView(text("Alpha 0.6.1 • fictional test data only",12,INK,false));scroll=new ScrollView(this);scroll.setFillViewport(true);body=vertical();body.setPadding(0,dp(8),0,dp(8));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));buildNavigation();switch(tab){case "Meds":meds();break;case "Routine":routine();break;case "Insights":insights();break;case "Streak":streak();break;case "Reports":reports();break;case "Privacy":privacy();break;case "Settings":settings();break;case "Hero":heroWardrobe();break;default:home();}}
 
  void goTo(String name){if(name.equals("Hero"))previewSkin=-1;if(name.equals("Home")&&pendingPulse.equals("idle"))pendingPulse="wave";tab=name;allBP=false;allMeds=false;show();}
  void quickLog(){new TrackedBuilder().setTitle("What would you like to log?").setItems(new String[]{"Blood pressure reading","Medication intake"},(d,which)->{if(which==0)entry(-1);else goTo("Routine");}).setNegativeButton("Cancel",null).show();}
@@ -229,7 +231,7 @@ public class MainActivity extends Activity {
   }
   if(step>0)action(page,"Back",()->moveOnboarding(step-1));
  }
- void finishSetup(){getPreferences(MODE_PRIVATE).edit().putBoolean("initialSetupComplete",true).remove("onboardingStep").apply();tab="Home";syncReminders();show();}
+ void finishSetup(){getPreferences(MODE_PRIVATE).edit().putBoolean("initialSetupComplete",true).putBoolean("welcomePending",true).remove("onboardingStep").apply();tab="Home";((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(getWindow().getDecorView().getWindowToken(),0);syncReminders();show();}
  int targetSys(){return getPreferences(MODE_PRIVATE).getInt("targetSys",0);}
  int targetDia(){return getPreferences(MODE_PRIVATE).getInt("targetDia",0);}
  boolean hasTarget(){return targetSys()>targetDia()&&targetDia()>0;}
