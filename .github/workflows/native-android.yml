@@ -19,17 +19,43 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Verify and bundle approved Pulse artwork
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, zipfile
+          p = pathlib.Path('native-android/pulse-assets/My120_Pulse_Animation_Pack.zip')
+          if not p.is_file():
+              raise SystemExit('Missing approved Pulse asset pack: upload it once to native-android/pulse-assets/. No customer import is required.')
+          expected_hash = '8c60688aa8ba66eff5492230dffcc00dd9dbade2ded433e3b1294436742ba014'
+          if hashlib.sha256(p.read_bytes()).hexdigest() != expected_hash:
+              raise SystemExit('Pulse asset checksum mismatch')
+          expected = {a+'.webp' for a in ['idle','wave','flight','dance','power','thumb','victory']}
+          dest = pathlib.Path('native-android/app/src/main/assets/pulse')
+          dest.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(p) as z:
+              names = z.namelist()
+              if len(names) != 8 or set(names) != expected | {'manifest.json'}:
+                  raise SystemExit('Unexpected asset archive contents')
+              for name in expected:
+                  data = z.read(name)
+                  if len(data) > 3*1024*1024 or data[:4] != b'RIFF' or data[8:12] != b'WEBP':
+                      raise SystemExit('Invalid WebP asset')
+                  (dest/name).write_bytes(data)
+          print('All seven approved animation sheets bundled.')
+          PY
       - name: Compile native application
         working-directory: native-android
         run: gradle :app:assembleDebug --no-daemon
       - name: Verify APK signature and package
         run: |
-          cp native-android/app/build/outputs/apk/debug/app-debug.apk My120-native-0.6.0-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose My120-native-0.6.0-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging My120-native-0.6.0-test.apk
-          sha256sum My120-native-0.6.0-test.apk
+          cp native-android/app/build/outputs/apk/debug/app-debug.apk My120-native-0.6.1-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose My120-native-0.6.1-test.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging My120-native-0.6.1-test.apk
+          unzip -Z1 My120-native-0.6.1-test.apk | grep -q "^assets/pulse/wave.webp$"
+          for a in idle wave flight dance power thumb victory; do unzip -Z1 My120-native-0.6.1-test.apk | grep -q "^assets/pulse/$a.webp$" || exit 1; done
+          sha256sum My120-native-0.6.1-test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: My120-native-0.6.0-test
-          path: My120-native-0.6.0-test.apk
+          name: My120-native-0.6.1-test
+          path: My120-native-0.6.1-test.apk
           if-no-files-found: error
