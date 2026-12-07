@@ -41,7 +41,37 @@ public class MainActivity extends Activity {
   if(!deviceSecure()){TextView msg=text("Set a secure device lock first.",14,INK,false);msg.setGravity(Gravity.CENTER);page.addView(msg);Button settings=button("Device security",()->startActivity(new Intent(android.provider.Settings.ACTION_SECURITY_SETTINGS)));page.addView(settings,new LinearLayout.LayoutParams(dp(210),dp(48)));}
   maybeAutoUnlock();
  }
- void playUnlockTransition(){if(!unlocked||!foreground){lockNow();return;}if(!android.animation.ValueAnimator.areAnimatorsEnabled()){show();return;}unlockTransition=true;LinearLayout page=vertical();page.setGravity(Gravity.CENTER);page.setBackgroundColor(BG);setContentView(page);TextView tick=text("✓",72,BLUE,true);tick.setGravity(Gravity.CENTER);tick.setAlpha(0f);tick.setScaleX(.72f);tick.setScaleY(.72f);page.addView(tick);TextView label=text("Unlocked",20,INK,true);label.setGravity(Gravity.CENTER);label.setAlpha(0f);page.addView(label);tick.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(220).start();label.animate().alpha(1f).setDuration(220).start();page.postDelayed(()->{if(unlockTransition){unlockTransition=false;if(unlocked&&foreground)show();else lockNow();}},550);}
+
+ private static final long RIPPLE_MS=650L;
+ void playUnlockTransition(){
+  if(!unlocked||!foreground){lockNow();return;}
+  if(!android.animation.ValueAnimator.areAnimatorsEnabled()){show();return;}
+  // Complete onboarding and its welcome independently of the dashboard reveal.
+  if(!setupComplete()||getPreferences(MODE_PRIVATE).getBoolean("welcomePending",false)){
+   unlockTransition=true;EnergyRipple overlay=new EnergyRipple();setContentView(overlay);overlay.postDelayed(()->{if(!unlockTransition||!overlay.isAttachedToWindow())return;unlockTransition=false;if(unlocked&&foreground)show();else lockNow();},RIPPLE_MS);return;
+  }
+  show();if(root==null||!unlocked||!foreground)return;
+  FrameLayout stage=new FrameLayout(this);stage.setBackgroundColor(BG);setContentView(stage);
+  if(root.getParent() instanceof android.view.ViewGroup)((android.view.ViewGroup)root.getParent()).removeView(root);
+  stage.addView(root,new FrameLayout.LayoutParams(-1,-1));
+  root.setAlpha(0f);root.setScaleX(1.025f);root.setScaleY(1.025f);
+  root.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(RIPPLE_MS).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+  EnergyRipple overlay=new EnergyRipple();stage.addView(overlay,new FrameLayout.LayoutParams(-1,-1));unlockTransition=true;
+  overlay.postDelayed(()->{if(!unlockTransition||!overlay.isAttachedToWindow())return;unlockTransition=false;if(unlocked&&foreground){stage.removeView(overlay);root.setAlpha(1f);root.setScaleX(1f);root.setScaleY(1f);}else lockNow();},RIPPLE_MS);
+ }
+ class EnergyRipple extends View {
+  final long started=SystemClock.uptimeMillis();final Paint p=new Paint(Paint.ANTI_ALIAS_FLAG);
+  EnergyRipple(){super(MainActivity.this);setClickable(true);setContentDescription("Opening My120 Hub");}
+  void words(Canvas c,String s,float x,float y,float size,int color,int alpha,boolean bold){p.setStyle(Paint.Style.FILL);p.setTypeface(Typeface.create("sans-serif",bold?Typeface.BOLD:Typeface.NORMAL));p.setTextAlign(Paint.Align.CENTER);p.setTextSize(dp(size));p.setColor(color);p.setAlpha(alpha);c.drawText(s,x,y,p);}
+  @Override protected void onDraw(Canvas c){super.onDraw(c);float w=getWidth(),h=getHeight(),cx=w/2f,cy=h/2f-dp(100);
+   float t=Math.min(1f,(SystemClock.uptimeMillis()-started)/(float)RIPPLE_MS),ease=1-(1-t)*(1-t)*(1-t);
+   int a=(int)(255*(1-t)*(1-t));c.drawColor((BG&0x00ffffff)|((int)(255*(1-t))*0x01000000));
+   c.save();c.translate(cx,cy);c.scale(dp(1),dp(1));Path heart=new Path();heart.moveTo(0,33);heart.cubicTo(-12,24,-36,5,-36,-12);heart.cubicTo(-36,-34,-10,-39,0,-21);heart.cubicTo(10,-39,36,-34,36,-12);heart.cubicTo(36,5,12,24,0,33);heart.close();p.setStyle(Paint.Style.FILL);p.setColor(BLUE);p.setAlpha(a);c.drawPath(heart,p);Path ecg=new Path();ecg.moveTo(-25,0);ecg.lineTo(-12,0);ecg.lineTo(-6,-12);ecg.lineTo(3,14);ecg.lineTo(12,0);ecg.lineTo(25,0);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(2.5f);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);p.setColor(Color.WHITE);p.setAlpha(a);c.drawPath(ecg,p);c.restore();
+   words(c,"My120 Hub",cx,cy+dp(70),30,BLUE,a,true);words(c,"Know your numbers.",cx,cy+dp(94),14,MUTED,a,false);
+   p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2));p.setColor(BLUE);p.setAlpha((int)(185*(1-t)));float radius=dp(30)+(float)Math.hypot(w,h)*ease*.72f;c.drawCircle(cx,cy,radius,p);p.setAlpha(255);p.setStyle(Paint.Style.FILL);
+   if(t<1&&unlockTransition&&isShown())postInvalidateOnAnimation();
+  }
+ }
  void authenticate(String title,Runnable success){
   if(authBusy)return;
   if(!deviceSecure()){toast("Set a secure device screen lock first.");return;}
