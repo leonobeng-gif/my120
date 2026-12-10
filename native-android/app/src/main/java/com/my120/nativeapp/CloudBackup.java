@@ -52,6 +52,27 @@ final class CloudBackup {
   boolean preferences=same(remote.opt("preferences"),local.opt("preferences"));all&=preferences;
   return new JSONObject().put("sections",sections).put("preferencesMatch",preferences).put("allMatch",all).put("updatedAt",updated);
  }
+ static void createSchema(SQLiteDatabase d){
+ d.execSQL("CREATE TABLE bp(id INTEGER PRIMARY KEY,at TEXT NOT NULL,sys INTEGER NOT NULL,dia INTEGER NOT NULL,pulse INTEGER,notes TEXT)");
+ d.execSQL("CREATE TABLE med(id INTEGER PRIMARY KEY,name TEXT NOT NULL,dose TEXT NOT NULL,qty REAL NOT NULL,stock REAL NOT NULL,capacity REAL NOT NULL,time TEXT NOT NULL)");
+ d.execSQL("CREATE TABLE intake(id INTEGER PRIMARY KEY,med INTEGER NOT NULL,name TEXT,dose TEXT,qty REAL,day TEXT,scheduled TEXT,at TEXT,status TEXT,UNIQUE(med,day,scheduled))");
+ }
+ static JSONObject rehearse(JSONObject source,String updated)throws Exception{
+  SQLiteDatabase scratch=SQLiteDatabase.create(null);
+  try{
+   createSchema(scratch);
+   restore(scratch,source);
+   JSONObject recovered=snapshot(scratch);
+   JSONArray results=new JSONArray();boolean all=true;int count=0;
+   for(String table:TABLES){JSONArray a=source.getJSONArray(table),b=recovered.getJSONArray(table);boolean match=same(a,b);all&=match;count+=b.length();results.put(new JSONObject().put("section",table).put("cloud",a.length()).put("restored",b.length()).put("match",match));}
+   boolean repeatBlocked=false;
+   if(count>0){try{restore(scratch,source);}catch(IOException expected){repeatBlocked=true;}}
+   boolean unchanged=same(recovered,snapshot(scratch));
+   boolean rollback=false;SQLiteDatabase negative=SQLiteDatabase.create(null);
+   try{createSchema(negative);JSONObject invalid=new JSONObject(source.toString());invalid.getJSONArray("intake").put(new JSONObject());try{restore(negative,invalid);}catch(JSONException expected){rollback=empty(negative);}}finally{negative.close();}
+   return new JSONObject().put("sections",results).put("allMatch",all&&count>0&&repeatBlocked&&unchanged&&rollback).put("repeatBlocked",repeatBlocked).put("scratchUnchanged",unchanged).put("rollbackPassed",rollback).put("preferencesPresent",source.optJSONObject("preferences")!=null).put("updatedAt",updated).put("records",count);
+  }finally{scratch.close();}
+ }
  static boolean empty(SQLiteDatabase db){for(String t:TABLES)try(Cursor c=db.rawQuery("SELECT 1 FROM "+t+" LIMIT 1",null)){if(c.moveToFirst())return false;}return true;}
  static void restore(SQLiteDatabase db,JSONObject obj)throws Exception{db.beginTransaction();try{if(!empty(db))throw new IOException("Restore requires an empty local database");for(int i=0;i<TABLES.length;i++){JSONArray a=obj.getJSONArray(TABLES[i]);if(a.length()>50000)throw new IOException("Too many records");for(int k=0;k<a.length();k++){JSONObject r=a.getJSONObject(k);ContentValues cv=new ContentValues();for(String col:COLS[i]){Object v=r.get(col);if(v==JSONObject.NULL)cv.putNull(col);else if(v instanceof Integer||v instanceof Long)cv.put(col,((Number)v).longValue());else if(v instanceof Number)cv.put(col,((Number)v).doubleValue());else if(v instanceof String)cv.put(col,(String)v);else throw new IOException("Invalid record");}db.insertOrThrow(TABLES[i],null,cv);}}db.setTransactionSuccessful();}finally{db.endTransaction();}}
 }
