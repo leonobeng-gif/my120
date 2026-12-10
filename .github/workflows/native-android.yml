@@ -83,20 +83,20 @@ jobs:
       - name: Verify release certificate and package
         run: |
           set -euo pipefail
-          cp native-android/app/build/outputs/apk/release/app-release.apk My120-Hub-0.6.5-signed.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs My120-Hub-0.6.5-signed.apk | tee "$RUNNER_TEMP/my120-cert.txt"
+          cp native-android/app/build/outputs/apk/release/app-release.apk My120-Hub-0.6.6-signed.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs My120-Hub-0.6.6-signed.apk | tee "$RUNNER_TEMP/my120-cert.txt"
           expected=$(sha256sum "$RUNNER_TEMP/my120-public.der" | cut -d' ' -f1)
           actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/my120-cert.txt" | tr '[:upper:]' '[:lower:]')
           test "$actual" = "$expected" || { echo "Signing certificate mismatch"; exit 1; }
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging My120-Hub-0.6.5-signed.apk | tee "$RUNNER_TEMP/my120-package.txt"
-          grep -q "package: name='com.my120.nativeapp' versionCode='69'" "$RUNNER_TEMP/my120-package.txt"
-          for a in idle wave flight dance power thumb victory; do unzip -Z1 My120-Hub-0.6.5-signed.apk | grep -Fx "assets/pulse/$a.webp" >/dev/null; done
-          sha256sum My120-Hub-0.6.5-signed.apk
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging My120-Hub-0.6.6-signed.apk | tee "$RUNNER_TEMP/my120-package.txt"
+          grep -q "package: name='com.my120.nativeapp' versionCode='70'" "$RUNNER_TEMP/my120-package.txt"
+          for a in idle wave flight dance power thumb victory; do unzip -Z1 My120-Hub-0.6.6-signed.apk | grep -Fx "assets/pulse/$a.webp" >/dev/null; done
+          sha256sum My120-Hub-0.6.6-signed.apk
       - name: Remove signing material
         if: always()
         run: rm -f "$RUNNER_TEMP/my120-release.p12" "$RUNNER_TEMP/my120-public.der"
       - uses: actions/upload-artifact@v4
         with:
-          name: My120-Hub-0.6.5-signed
-          path: My120-Hub-0.6.5-signed.apk
+          name: My120-Hub-0.6.6-signed
+          path: My120-Hub-0.6.6-signed.apk
           if-no-files-found: error
