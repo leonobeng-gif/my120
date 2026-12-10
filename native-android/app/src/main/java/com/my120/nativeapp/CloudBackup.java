@@ -39,6 +39,37 @@ final class CloudBackup {
  static void upload(JSONObject session,String envelope)throws Exception{if(envelope.length()>MAX)throw new IOException("Backup too large");request("POST","/rest/v1/native_encrypted_backups?on_conflict=user_id",token(session),new JSONObject().put("user_id",owner(session)).put("format_version",1).put("envelope",envelope).put("updated_at",java.time.Instant.now().toString()),"resolution=merge-duplicates,return=minimal");}
  static JSONObject download(JSONObject session)throws Exception{JSONArray rows=request("GET","/rest/v1/native_encrypted_backups?select=envelope,updated_at&user_id=eq."+owner(session),token(session),null,null).getJSONArray("rows");if(rows.length()!=1)throw new IOException("No backup found");return rows.getJSONObject(0);}
  static void delete(JSONObject session)throws Exception{request("DELETE","/rest/v1/native_encrypted_backups?user_id=eq."+owner(session),token(session),null,"return=minimal");}
+ static boolean rejectsTag(String envelope,char[] pass,String owner)throws Exception{
+  try{decrypt(envelope,pass,owner);return false;}catch(AEADBadTagException expected){return true;}
+ }
+ static String flip(String envelope,String field,int index)throws Exception{
+  JSONObject copy=new JSONObject(envelope);byte[] b=decode(copy.getString(field));b[index<0?b.length-1:index]^=1;return copy.put(field,b64(b)).toString();
+ }
+ static JSONObject securitySelfTest()throws Exception{
+  char[] pass="My120 synthetic test only 2026".toCharArray(),wrong="Different synthetic passphrase".toCharArray();
+  String owner=UUID.randomUUID().toString();JSONObject data=new JSONObject().put("version",1);
+  for(String table:TABLES)data.put(table,new JSONArray());
+  data.getJSONArray("bp").put(new JSONObject().put("id",1).put("at","2026-01-01 09:00:00").put("sys",120).put("dia",80).put("pulse",70).put("notes","Synthetic"));
+  JSONArray checks=new JSONArray();
+  try{
+   String e=encrypt(data,pass,owner),second=encrypt(data,pass,owner);
+   checks.put(new JSONObject().put("name","Original backup round-trip").put("pass",same(data,decrypt(e,pass,owner))));
+   JSONObject firstJson=new JSONObject(e),secondJson=new JSONObject(second);
+   checks.put(new JSONObject().put("name","Fresh salt and nonce for each encryption").put("pass",!firstJson.getString("salt").equals(secondJson.getString("salt"))&&!firstJson.getString("iv").equals(secondJson.getString("iv"))));
+   checks.put(new JSONObject().put("name","Modified ciphertext rejected").put("pass",rejectsTag(flip(e,"ciphertext",0),pass,owner)));
+   checks.put(new JSONObject().put("name","Modified authentication tag rejected").put("pass",rejectsTag(flip(e,"ciphertext",-1),pass,owner)));
+   checks.put(new JSONObject().put("name","Modified nonce rejected").put("pass",rejectsTag(flip(e,"iv",0),pass,owner)));
+   checks.put(new JSONObject().put("name","Modified salt rejected").put("pass",rejectsTag(flip(e,"salt",0),pass,owner)));
+   checks.put(new JSONObject().put("name","Wrong account binding rejected").put("pass",rejectsTag(e,pass,UUID.randomUUID().toString())));
+   checks.put(new JSONObject().put("name","Wrong recovery passphrase rejected").put("pass",rejectsTag(e,wrong,owner)));
+   boolean unsupported=false;try{decrypt(new JSONObject(e).put("v",99).toString(),pass,owner);}catch(IOException expected){unsupported=true;}
+   checks.put(new JSONObject().put("name","Unsupported backup version rejected").put("pass",unsupported));
+   boolean malformed=false;try{decrypt(new JSONObject(e).put("iv",b64(new byte[4])).toString(),pass,owner);}catch(IOException expected){malformed=true;}
+   checks.put(new JSONObject().put("name","Invalid nonce length rejected").put("pass",malformed));
+   int passed=0;for(int i=0;i<checks.length();i++)if(checks.getJSONObject(i).getBoolean("pass"))passed++;
+   return new JSONObject().put("checks",checks).put("passed",passed).put("total",checks.length());
+  }finally{Arrays.fill(pass,'\0');Arrays.fill(wrong,'\0');}
+ }
  static boolean same(Object a,Object b)throws Exception{
   if(a==b)return true;if(a==null||b==null||a==JSONObject.NULL||b==JSONObject.NULL)return false;
   if(a instanceof JSONObject&&b instanceof JSONObject){JSONObject x=(JSONObject)a,y=(JSONObject)b;if(x.length()!=y.length())return false;Iterator<String> keys=x.keys();while(keys.hasNext()){String k=keys.next();if(!y.has(k)||!same(x.get(k),y.get(k)))return false;}return true;}
