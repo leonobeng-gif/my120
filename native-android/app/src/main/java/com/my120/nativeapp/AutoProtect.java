@@ -15,12 +15,12 @@ public final class AutoProtect extends JobService {
   if(!enabled(c)){js.cancel(JOB);return true;}
   long period=prefs(c).getBoolean("weekly",false)?604800000L:86400000L;
   JobInfo info=new JobInfo.Builder(JOB,new ComponentName(c,AutoProtect.class)).setPeriodic(period).setPersisted(true).setRequiredNetworkType(prefs(c).getBoolean("wifi",true)?JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY).setRequiresCharging(prefs(c).getBoolean("charging",false)).setBackoffCriteria(30000,JobInfo.BACKOFF_POLICY_EXPONENTIAL).build();
-  return js.schedule(info)==JobScheduler.RESULT_SUCCESS;
+  try{return js.schedule(info)==JobScheduler.RESULT_SUCCESS;}catch(RuntimeException ex){prefs(c).edit().putString("status","Unable to schedule automatic backup").apply();return false;}
  }
  static boolean scheduleTest(Context c){
   if(!enabled(c))return false;
-  JobInfo info=new JobInfo.Builder(TEST_JOB,new ComponentName(c,AutoProtect.class)).setRequiredNetworkType(prefs(c).getBoolean("wifi",true)?JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY).setRequiresCharging(prefs(c).getBoolean("charging",false)).setMinimumLatency(1000).build();
-  return c.getSystemService(JobScheduler.class).schedule(info)==JobScheduler.RESULT_SUCCESS;
+  try{JobInfo info=new JobInfo.Builder(TEST_JOB,new ComponentName(c,AutoProtect.class)).setRequiredNetworkType(prefs(c).getBoolean("wifi",true)?JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY).setRequiresCharging(prefs(c).getBoolean("charging",false)).setMinimumLatency(1000).build();
+  boolean ok=c.getSystemService(JobScheduler.class).schedule(info)==JobScheduler.RESULT_SUCCESS; prefs(c).edit().putString("status",ok?"Test backup requested · waiting for Android":"Test backup could not be scheduled").apply();return ok;}catch(RuntimeException ex){prefs(c).edit().putString("status","Test scheduling failed · "+ex.getClass().getSimpleName()).apply();return false;}
  }
  static void disable(Context c)throws Exception{
   prefs(c).edit().putBoolean("enabled",false).putString("status","Disabled").commit();
