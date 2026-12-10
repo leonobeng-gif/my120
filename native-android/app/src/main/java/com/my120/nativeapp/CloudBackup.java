@@ -29,6 +29,7 @@ final class CloudBackup {
   }finally{c.disconnect();}
  }
  static JSONObject login(String email,String password,boolean register)throws Exception{return request("POST",register?"/auth/v1/signup":"/auth/v1/token?grant_type=password",null,new JSONObject().put("email",email).put("password",password),null);}
+ static void logout(JSONObject session)throws Exception{request("POST","/auth/v1/logout?scope=local",token(session),null,null);}
  static String owner(JSONObject session)throws Exception{return UUID.fromString(session.getJSONObject("user").getString("id")).toString();}
  static String token(JSONObject session)throws Exception{return session.getString("access_token");}
  static JSONObject snapshot(SQLiteDatabase db)throws Exception{JSONObject obj=new JSONObject().put("version",1);db.beginTransaction();try{for(int i=0;i<TABLES.length;i++){JSONArray a=new JSONArray();try(Cursor c=db.query(TABLES[i],COLS[i],null,null,null,null,"id")){while(c.moveToNext()){JSONObject row=new JSONObject();for(int j=0;j<COLS[i].length;j++){Object v;switch(c.getType(j)){case Cursor.FIELD_TYPE_NULL:v=JSONObject.NULL;break;case Cursor.FIELD_TYPE_INTEGER:v=c.getLong(j);break;case Cursor.FIELD_TYPE_FLOAT:v=c.getDouble(j);break;default:v=c.getString(j);}row.put(COLS[i][j],v);}a.put(row);}}obj.put(TABLES[i],a);}db.setTransactionSuccessful();}finally{db.endTransaction();}return obj;}
