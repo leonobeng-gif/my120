@@ -338,7 +338,7 @@ public class MainActivity extends Activity {
   long last=p.getLong("last",0);if(last>0)add(a,"Last successful upload: "+new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.US).format(new java.util.Date(last)),13,false);
   if(enabled){
    add(a,(p.getBoolean("weekly",false)?"Weekly":"Daily")+" · "+(p.getBoolean("wifi",true)?"Unmetered network only":"Any network")+(p.getBoolean("charging",false)?" · Charging only":""),14,false);
-   action(a,"Disable automatic backups",()->cloudTask(()->{AutoProtect.disable(this);return new org.json.JSONObject();},x->{cloudStatus="Automatic backups disabled; stored credentials removed.";}));
+   action(a,"Request test backup",()->{toast(AutoProtect.scheduleTest(this)?"Test job requested. Android runs it when constraints are met.":"Unable to schedule test job.");show();});action(a,"Refresh backup status",()->show());action(a,"Disable automatic backups",()->cloudTask(()->{AutoProtect.disable(this);return new org.json.JSONObject();},x->{cloudStatus="Automatic backups disabled; stored credentials removed.";}));
   }else if(cloudSession!=null)action(a,"Enable AutoProtect",()->configureAutoProtect());
   else add(a,"Sign in and create a matching manual backup before enabling.",13,false);
   add(a,"Opt-in only. Android chooses actual run times. Your recovery passphrase and refresh token are encrypted in the device vault for unattended use, including while the app is locked. Disabling stops future jobs. A running request may finish.",13,false);
