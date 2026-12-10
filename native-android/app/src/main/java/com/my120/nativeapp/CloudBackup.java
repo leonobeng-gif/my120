@@ -39,6 +39,19 @@ final class CloudBackup {
  static void upload(JSONObject session,String envelope)throws Exception{if(envelope.length()>MAX)throw new IOException("Backup too large");request("POST","/rest/v1/native_encrypted_backups?on_conflict=user_id",token(session),new JSONObject().put("user_id",owner(session)).put("format_version",1).put("envelope",envelope).put("updated_at",java.time.Instant.now().toString()),"resolution=merge-duplicates,return=minimal");}
  static JSONObject download(JSONObject session)throws Exception{JSONArray rows=request("GET","/rest/v1/native_encrypted_backups?select=envelope,updated_at&user_id=eq."+owner(session),token(session),null,null).getJSONArray("rows");if(rows.length()!=1)throw new IOException("No backup found");return rows.getJSONObject(0);}
  static void delete(JSONObject session)throws Exception{request("DELETE","/rest/v1/native_encrypted_backups?user_id=eq."+owner(session),token(session),null,"return=minimal");}
+ static boolean same(Object a,Object b)throws Exception{
+  if(a==b)return true;if(a==null||b==null||a==JSONObject.NULL||b==JSONObject.NULL)return false;
+  if(a instanceof JSONObject&&b instanceof JSONObject){JSONObject x=(JSONObject)a,y=(JSONObject)b;if(x.length()!=y.length())return false;Iterator<String> keys=x.keys();while(keys.hasNext()){String k=keys.next();if(!y.has(k)||!same(x.get(k),y.get(k)))return false;}return true;}
+  if(a instanceof JSONArray&&b instanceof JSONArray){JSONArray x=(JSONArray)a,y=(JSONArray)b;if(x.length()!=y.length())return false;for(int i=0;i<x.length();i++)if(!same(x.get(i),y.get(i)))return false;return true;}
+  if(a instanceof Number&&b instanceof Number)return new java.math.BigDecimal(a.toString()).compareTo(new java.math.BigDecimal(b.toString()))==0;
+  return a.equals(b);
+ }
+ static JSONObject compare(JSONObject remote,JSONObject local,String updated)throws Exception{
+  JSONArray sections=new JSONArray();boolean all=true;
+  for(String table:TABLES){JSONArray r=remote.getJSONArray(table),l=local.getJSONArray(table);boolean match=same(r,l);all&=match;sections.put(new JSONObject().put("section",table).put("cloud",r.length()).put("local",l.length()).put("match",match));}
+  boolean preferences=same(remote.opt("preferences"),local.opt("preferences"));all&=preferences;
+  return new JSONObject().put("sections",sections).put("preferencesMatch",preferences).put("allMatch",all).put("updatedAt",updated);
+ }
  static boolean empty(SQLiteDatabase db){for(String t:TABLES)try(Cursor c=db.rawQuery("SELECT 1 FROM "+t+" LIMIT 1",null)){if(c.moveToFirst())return false;}return true;}
  static void restore(SQLiteDatabase db,JSONObject obj)throws Exception{db.beginTransaction();try{if(!empty(db))throw new IOException("Restore requires an empty local database");for(int i=0;i<TABLES.length;i++){JSONArray a=obj.getJSONArray(TABLES[i]);if(a.length()>50000)throw new IOException("Too many records");for(int k=0;k<a.length();k++){JSONObject r=a.getJSONObject(k);ContentValues cv=new ContentValues();for(String col:COLS[i]){Object v=r.get(col);if(v==JSONObject.NULL)cv.putNull(col);else if(v instanceof Integer||v instanceof Long)cv.put(col,((Number)v).longValue());else if(v instanceof Number)cv.put(col,((Number)v).doubleValue());else if(v instanceof String)cv.put(col,(String)v);else throw new IOException("Invalid record");}db.insertOrThrow(TABLES[i],null,cv);}}db.setTransactionSuccessful();}finally{db.endTransaction();}}
 }
