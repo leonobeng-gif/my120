@@ -62,19 +62,41 @@ jobs:
                   print(f'{name}: {premium.width}x{premium.height}, {(dest/name).stat().st_size:,} bytes')
           print('All seven approved animation sheets bundled at 512-pixel enhanced frame resolution.')
           PY
-      - name: Compile native application
-        working-directory: native-android
-        run: gradle :app:assembleDebug --no-daemon
-      - name: Verify APK signature and package
+      - name: Prepare signing credentials
+        env:
+          MY120_KEYSTORE_BASE64: ${{ secrets.MY120_KEYSTORE_BASE64 }}
+          MY120_KEYSTORE_PASSWORD: ${{ secrets.MY120_KEYSTORE_PASSWORD }}
+          MY120_KEY_ALIAS: ${{ secrets.MY120_KEY_ALIAS }}
         run: |
-          cp native-android/app/build/outputs/apk/debug/app-debug.apk My120-native-0.6.1-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose My120-native-0.6.1-test.apk
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging My120-native-0.6.1-test.apk
-          unzip -Z1 My120-native-0.6.1-test.apk | grep -q "^assets/pulse/wave.webp$"
-          for a in idle wave flight dance power thumb victory; do unzip -Z1 My120-native-0.6.1-test.apk | grep -q "^assets/pulse/$a.webp$" || exit 1; done
-          sha256sum My120-native-0.6.1-test.apk
+          set -euo pipefail
+          test -n "$MY120_KEYSTORE_BASE64" && test -n "$MY120_KEYSTORE_PASSWORD" && test -n "$MY120_KEY_ALIAS" || { echo "Required signing secrets missing"; exit 1; }
+          umask 077
+          printf '%s' "$MY120_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/my120-release.p12"
+          keytool -exportcert -alias "$MY120_KEY_ALIAS" -keystore "$RUNNER_TEMP/my120-release.p12" -storetype PKCS12 -storepass:env MY120_KEYSTORE_PASSWORD -file "$RUNNER_TEMP/my120-public.der"
+          echo "MY120_KEYSTORE_PATH=$RUNNER_TEMP/my120-release.p12" >> "$GITHUB_ENV"
+      - name: Compile permanently signed release
+        working-directory: native-android
+        env:
+          MY120_KEYSTORE_PASSWORD: ${{ secrets.MY120_KEYSTORE_PASSWORD }}
+          MY120_KEY_ALIAS: ${{ secrets.MY120_KEY_ALIAS }}
+        run: gradle :app:assembleRelease --no-daemon
+      - name: Verify release certificate and package
+        run: |
+          set -euo pipefail
+          cp native-android/app/build/outputs/apk/release/app-release.apk My120-Hub-0.6.2-signed.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs My120-Hub-0.6.2-signed.apk | tee "$RUNNER_TEMP/my120-cert.txt"
+          expected=$(sha256sum "$RUNNER_TEMP/my120-public.der" | cut -d' ' -f1)
+          actual=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/my120-cert.txt" | tr '[:upper:]' '[:lower:]')
+          test "$actual" = "$expected" || { echo "Signing certificate mismatch"; exit 1; }
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging My120-Hub-0.6.2-signed.apk | tee "$RUNNER_TEMP/my120-package.txt"
+          grep -q "package: name='com.my120.nativeapp' versionCode='66'" "$RUNNER_TEMP/my120-package.txt"
+          for a in idle wave flight dance power thumb victory; do unzip -Z1 My120-Hub-0.6.2-signed.apk | grep -Fx "assets/pulse/$a.webp" >/dev/null; done
+          sha256sum My120-Hub-0.6.2-signed.apk
+      - name: Remove signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/my120-release.p12" "$RUNNER_TEMP/my120-public.der"
       - uses: actions/upload-artifact@v4
         with:
-          name: My120-native-0.6.1-test
-          path: My120-native-0.6.1-test.apk
+          name: My120-Hub-0.6.2-signed
+          path: My120-Hub-0.6.2-signed.apk
           if-no-files-found: error
