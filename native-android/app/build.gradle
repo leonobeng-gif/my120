@@ -1,6 +1,38 @@
 plugins { id 'com.android.application' version '8.7.3' }
+def releaseKey = System.getenv('MY120_KEYSTORE_PATH')
+def releasePassword = System.getenv('MY120_KEYSTORE_PASSWORD')
+def releaseAlias = System.getenv('MY120_KEY_ALIAS')
+def signingReady = [releaseKey, releasePassword, releaseAlias].every { it != null && !it.isEmpty() }
 android {
  namespace 'com.my120.nativeapp'
  compileSdk 35
- defaultConfig { applicationId 'com.my120.nativeapp'; minSdk 26; targetSdk 34; versionCode 61; versionName '0.6.1-alpha' }
+ defaultConfig {
+  applicationId 'com.my120.nativeapp'
+  minSdk 26
+  targetSdk 34
+  versionCode 66
+  versionName '0.6.2-alpha'
+ }
+ signingConfigs {
+  if (signingReady) {
+   permanent {
+    storeFile file(releaseKey)
+    storeType 'PKCS12'
+    storePassword releasePassword
+    keyAlias releaseAlias
+    keyPassword releasePassword
+   }
+  }
+ }
+ buildTypes {
+  release {
+   if (signingReady) signingConfig signingConfigs.permanent
+   minifyEnabled false
+  }
+ }
+}
+gradle.taskGraph.whenReady { graph ->
+ if (graph.allTasks.any { it.project == project && it.name.toLowerCase(java.util.Locale.ROOT).contains('release') } && !signingReady) {
+  throw new GradleException('Permanent release signing credentials are required. No unsigned or debug fallback is permitted.')
+ }
 }
