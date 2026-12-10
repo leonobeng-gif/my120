@@ -6,7 +6,7 @@ import org.json.JSONObject;
 import java.util.Arrays;
 
 public final class AutoProtect extends JobService {
- static final int JOB=12083;
+ static final int JOB=12083, TEST_JOB=12084;
  static final Object LOCK=new Object();
  static android.content.SharedPreferences prefs(Context c){return c.getSharedPreferences("my120_auto",MODE_PRIVATE);}
  static boolean enabled(Context c){return prefs(c).getBoolean("enabled",false);}
@@ -17,9 +17,14 @@ public final class AutoProtect extends JobService {
   JobInfo info=new JobInfo.Builder(JOB,new ComponentName(c,AutoProtect.class)).setPeriodic(period).setPersisted(true).setRequiredNetworkType(prefs(c).getBoolean("wifi",true)?JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY).setRequiresCharging(prefs(c).getBoolean("charging",false)).setBackoffCriteria(30000,JobInfo.BACKOFF_POLICY_EXPONENTIAL).build();
   return js.schedule(info)==JobScheduler.RESULT_SUCCESS;
  }
+ static boolean scheduleTest(Context c){
+  if(!enabled(c))return false;
+  JobInfo info=new JobInfo.Builder(TEST_JOB,new ComponentName(c,AutoProtect.class)).setRequiredNetworkType(prefs(c).getBoolean("wifi",true)?JobInfo.NETWORK_TYPE_UNMETERED:JobInfo.NETWORK_TYPE_ANY).setRequiresCharging(prefs(c).getBoolean("charging",false)).setMinimumLatency(1000).build();
+  return c.getSystemService(JobScheduler.class).schedule(info)==JobScheduler.RESULT_SUCCESS;
+ }
  static void disable(Context c)throws Exception{
   prefs(c).edit().putBoolean("enabled",false).putString("status","Disabled").commit();
-  c.getSystemService(JobScheduler.class).cancel(JOB);
+  c.getSystemService(JobScheduler.class).cancel(JOB);c.getSystemService(JobScheduler.class).cancel(TEST_JOB);
   synchronized(LOCK){CloudVault.clear(c);}
  }
  static JSONObject snapshot(Context c)throws Exception{
@@ -51,7 +56,7 @@ public final class AutoProtect extends JobService {
    if(!owner.equals(CloudBackup.owner(session)))throw new java.io.IOException("Account mismatch");
    vault.put("refresh",session.getString("refresh_token"));CloudVault.save(c,owner,vault);
    JSONObject row=CloudBackup.download(session);
-   if(!vault.getString("revision").equals(row.getString("updated_at"))){prefs(c).edit().putBoolean("enabled",false).putString("status","Paused · cloud changed. Disable and re-enable after verification.").commit();CloudVault.clear(c);return;}
+   if(!vault.getString("revision").equals(row.getString("updated_at"))){prefs(c).edit().putBoolean("enabled",false).putString("status","Paused · cloud changed. Disable and re-enable after verification.").commit();CloudVault.clear(c);c.getSystemService(JobScheduler.class).cancel(JOB);c.getSystemService(JobScheduler.class).cancel(TEST_JOB);return;}
    char[] pass=vault.getString("pass").toCharArray();
    try{
     JSONObject local=snapshot(c),remote=CloudBackup.decrypt(row.getString("envelope"),pass,owner);
