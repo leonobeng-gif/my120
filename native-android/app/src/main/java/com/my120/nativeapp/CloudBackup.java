@@ -38,6 +38,16 @@ final class CloudBackup {
  static JSONObject decrypt(String envelope,char[] pass,String owner)throws Exception{if(envelope.length()>MAX)throw new IOException("Backup too large");JSONObject e=new JSONObject(envelope);if(e.getInt("v")!=1)throw new IOException("Unsupported backup version");byte[] salt=decode(e.getString("salt")),iv=decode(e.getString("iv"));if(salt.length!=16||iv.length!=12)throw new IOException("Invalid backup");byte[] plain=crypt(Cipher.DECRYPT_MODE,pass,salt,iv,decode(e.getString("ciphertext")),owner);try{JSONObject o=new JSONObject(new String(plain,StandardCharsets.UTF_8));if(o.getInt("version")!=1)throw new IOException("Unsupported snapshot");for(String t:TABLES)o.getJSONArray(t);return o;}finally{Arrays.fill(plain,(byte)0);}}
  static void upload(JSONObject session,String envelope)throws Exception{if(envelope.length()>MAX)throw new IOException("Backup too large");request("POST","/rest/v1/native_encrypted_backups?on_conflict=user_id",token(session),new JSONObject().put("user_id",owner(session)).put("format_version",1).put("envelope",envelope).put("updated_at",java.time.Instant.now().toString()),"resolution=merge-duplicates,return=minimal");}
  static JSONObject download(JSONObject session)throws Exception{JSONArray rows=request("GET","/rest/v1/native_encrypted_backups?select=envelope,updated_at&user_id=eq."+owner(session),token(session),null,null).getJSONArray("rows");if(rows.length()!=1)throw new IOException("No backup found");return rows.getJSONObject(0);}
+ static JSONObject refresh(String refresh)throws Exception{return request("POST","/auth/v1/token?grant_type=refresh_token",null,new JSONObject().put("refresh_token",refresh),null);}
+ static String conditionalUpload(JSONObject session,String expected,String envelope)throws Exception{
+  if(envelope.length()>MAX)throw new IOException("Backup too large");
+  String next=java.time.Instant.now().toString();
+  String filter=java.net.URLEncoder.encode(expected,"UTF-8");
+  JSONObject body=new JSONObject().put("envelope",envelope).put("updated_at",next).put("format_version",1);
+  JSONArray rows=request("PATCH","/rest/v1/native_encrypted_backups?user_id=eq."+owner(session)+"&updated_at=eq."+filter+"&select=updated_at",token(session),body,"return=representation").getJSONArray("rows");
+  if(rows.length()!=1)throw new IOException("Cloud backup changed; automatic upload paused.");
+  return rows.getJSONObject(0).getString("updated_at");
+ }
  static void delete(JSONObject session)throws Exception{request("DELETE","/rest/v1/native_encrypted_backups?user_id=eq."+owner(session),token(session),null,"return=minimal");}
  static boolean rejectsTag(String envelope,char[] pass,String owner)throws Exception{
   try{decrypt(envelope,pass,owner);return false;}catch(AEADBadTagException expected){return true;}
