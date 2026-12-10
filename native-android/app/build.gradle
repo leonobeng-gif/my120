@@ -10,8 +10,8 @@ android {
   applicationId 'com.my120.nativeapp'
   minSdk 26
   targetSdk 34
-  versionCode 73
-  versionName '0.6.9-alpha'
+  versionCode 74
+  versionName '0.6.10-alpha'
  }
  signingConfigs {
   if (signingReady) {
